@@ -48,7 +48,7 @@ const IKON = {
 };
 const ik = (n, st = "") => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${st ? ` style="${st}"` : ""}>${IKON[n] || ""}</svg>`;
 const ikonOrgan = n => `<img src="img/ikon-organ-${n}.webp" alt="" width="80" height="80" loading="lazy">`;
-const sampul = no => `img/modul-${pad2(no)}.webp`;
+const sampul = no => `img/modul-${pad2(no === 16 ? 8 : no)}.webp`; // UAS memakai sampul modul 8
 const judulP = no => (PD.MODUL[no] || [])[0] || (PD.JADWAL.find(p => p.no === no) || {}).judul || "Modul " + no;
 const toast = (t, ms = 3200) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, ms); };
 function konfirmasi(judul, isi, ya = "Ya, lanjutkan") {
@@ -164,7 +164,7 @@ function bangunKerangka() {
   $("#promo").innerHTML = isDosen()
     ? `<a class="promo" href="#/dosen"><img src="img/il-ruang-dosen.webp" alt="" width="160" height="120"><b style="font-size:14px">Ruang dosen</b><span class="mute small">Kunci pembahasan, jejak pilihan, dan nilai per kelas.</span></a><div class="foot"><a href="#/privasi">Data dan privasi</a><a href="#/kredit">Kredit</a></div>`
     : `<a class="promo" href="#/rapor"><img src="img/il-ruang-dosen.webp" alt="" width="160" height="120"><b style="font-size:14px">Perjalananku</b><span class="mute small">Lihat nilai pre-test, post-test, dan progres belajarmu.</span></a><div class="foot"><a href="#/privasi">Data dan privasi</a><a href="#/kredit">Kredit</a></div>`;
-  const ini = (p.nama || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  const ini = (p.nama || "?").replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   const ket = isDosen() ? "Dosen pengampu" : `Kelas ${kelasLabel(p.kelas)}${p.kelompok ? " · Kelompok " + p.kelompok : ""}`;
   $("#me").innerHTML = `<span class="ava" aria-hidden="true">${esc(ini)}</span><span class="who">${esc(p.nama || "")}<br><span class="mute small" style="font-weight:500">${esc(ket)}</span></span><button class="chip" type="button" id="btnKeluar" aria-label="Keluar">${ik("keluar", "width:18px;height:18px")}<span class="kt">Keluar</span></button>`;
   $("#btnKeluar").onclick = () => keluar();
@@ -207,6 +207,7 @@ function pramuat(url) {
   if (sudahPramuat.has(url)) return; sudahPramuat.add(url);
   const l = document.createElement("link"); l.rel = "prefetch"; l.href = url; l.fetchPriority = "low"; document.head.appendChild(l);
 }
+const koneksiCepat = () => { const c = navigator.connection; return !(c && (c.saveData || /2g|3g/.test(c.effectiveType || ""))); };
 const atlasURL = (hash, embed) => `${CFG.ATLAS}?v=${CFG.ATLAS_V}${embed ? "&embed=1" : ""}#${hash}`;
 function pramuatAtlas(hash) {
   const go = () => {
@@ -228,13 +229,16 @@ function penampilAtlas(paket, opsi = {}) {
   let kini = paket[0], fr = null;
   const misi = () => { const a = PD.ATLAS.find(x => x.hash === kini) || {}; $("[data-misi]", el).innerHTML = a.misi ? `<b>Misi 3D:</b> ${esc(a.misi)}` : ""; $("[data-penuh]", el).href = atlasURL(kini); };
   const pasang = () => {
-    if (fr) return; const box = $("#" + id, el);
+    if (fr) return; const box = $("#" + id, el); pramuatSemua();
     fr = h(`<iframe title="Atlas 3D" allow="fullscreen" referrerpolicy="no-referrer-when-downgrade"></iframe>`);
     fr.src = atlasURL(kini, true); fr.onload = () => { const st = $(".st", box); if (st) st.remove(); };
     box.appendChild(fr);
   };
   el.addEventListener("click", e => { const b = e.target.closest("[data-h]"); if (!b) return; kini = b.dataset.h; $$("[data-h]", el).forEach(x => x.setAttribute("aria-pressed", x === b)); misi(); pramuatAtlas(kini); if (fr) fr.src = atlasURL(kini, true); else pasang(); });
   misi(); pramuatAtlas(kini);
+  const pramuatSemua = () => { if (koneksiCepat()) paket.forEach((x, i) => setTimeout(() => pramuatAtlas(x), 1500 * (i + 1))); };
+  el.addEventListener("pointerover", e => { const b = e.target.closest("[data-h]"); if (b) pramuatAtlas(b.dataset.h); });
+  el.addEventListener("touchstart", e => { const b = e.target.closest("[data-h]"); if (b) pramuatAtlas(b.dataset.h); }, { passive: true });
   if (opsi.langsung) setTimeout(pasang, 50);
   else { const io = new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) { pasang(); io.disconnect(); } }, { rootMargin: "700px 0px" }); requestAnimationFrame(() => io.observe($("#" + id, el))); }
   return el;
@@ -619,7 +623,7 @@ function penampilSlide(deck, onSelesai) {
       const st = `left:${t.b[0]}%;top:${t.b[1]}%;width:${t.b[2]}%;height:${t.b[3]}%`, lbl = t.l || (t.ke != null ? `Lompat ke slide ${t.ke + 1}` : "Buka tautan");
       return t.url ? `<a class="hot" href="${esc(t.url)}" target="_blank" rel="noopener" style="${st}" aria-label="${esc(lbl)} (tab baru)"></a>` : `<button class="hot" type="button" data-ke="${t.ke}" style="${st}" aria-label="${esc(lbl)}"></button>`;
     }).join("");
-    $("[data-cat]", el).innerHTML = w.catatan ? esc(w.catatan) : '<span class="mute">Tidak ada catatan untuk slide ini.</span>';
+    const cat = (w.catatan || "").trim(); $("[data-cat]", el).innerHTML = cat && !/^\d+$/.test(cat) ? esc(cat) : '<span class="mute">Tidak ada catatan untuk slide ini.</span>';
     $("[data-teks]", el).innerHTML = w.teks.filter(t => !/^(≡ Menu|☰ Menu|Menu)$/.test(t)).map(t => `<p>${esc(t)}</p>`).join("");
     const nx = data.slides[i + 1]; if (nx) { const im = new Image(); im.src = nx.img; }
     if (i === g() - 1 && !selesaiSekali) { selesaiSekali = true; onSelesai && onSelesai(); }
@@ -930,13 +934,14 @@ function vAtlas() {
     const a = PD.ATLAS.find(x => x.hash === hash) || PD.ATLAS[0]; kini = a.hash;
     $$(".pkg", el).forEach(b => b.setAttribute("aria-pressed", b.dataset.h === kini));
     $("[data-nm]", el).textContent = a.nama; $("[data-misi]", el).innerHTML = `<b>Misi 3D:</b> ${esc(a.misi)} <span class="mute">· Dipakai di Modul ${a.pertemuan.join(", ")}</span>`; $("[data-penuh]", el).href = atlasURL(kini);
-    if (!fr) { fr = h(`<iframe title="Atlas 3D onkologi paliatif" allow="fullscreen"></iframe>`); fr.onload = () => { const s = $(".atlas-frame .st", el); if (s) s.remove(); }; fr.src = atlasURL(kini, true); $(".atlas-frame", el).appendChild(fr); }
+    if (!fr) { fr = h(`<iframe title="Atlas 3D onkologi paliatif" allow="fullscreen"></iframe>`); fr.onload = () => { const s = $(".atlas-frame .st", el); if (s) s.remove(); if (koneksiCepat() && matchMedia("(pointer:fine)").matches) PD.ATLAS.forEach((a, i) => setTimeout(() => pramuatAtlas(a.hash), 2000 * (i + 1))); }; fr.src = atlasURL(kini, true); $(".atlas-frame", el).appendChild(fr); }
     else { try { fr.contentWindow.location.hash = kini; } catch { fr.src = atlasURL(kini, true); } }
     if (gulir) $("#penampil", el).scrollIntoView({ block: "start", behavior: reduksi ? "auto" : "smooth" });
   };
   el.addEventListener("click", e => { const b = e.target.closest(".pkg"); if (b) buka(b.dataset.h, true); if (e.target.closest("[data-ke]")) $("#atlas-paket", el).scrollIntoView({ behavior: reduksi ? "auto" : "smooth" }); });
   el.addEventListener("pointerover", e => { const b = e.target.closest(".pkg"); if (b) pramuatAtlas(b.dataset.h); });
   el.addEventListener("focusin", e => { const b = e.target.closest(".pkg"); if (b) pramuatAtlas(b.dataset.h); });
+  el.addEventListener("touchstart", e => { const b = e.target.closest(".pkg"); if (b) pramuatAtlas(b.dataset.h); }, { passive: true });
   el._buka = paket => { if (paket) buka(paket, true); else if (!kini) buka(PD.ATLAS[0].hash, false); };
   PD.ATLAS.forEach((a, i) => i < 3 && pramuatAtlas(a.hash));
   return el;
