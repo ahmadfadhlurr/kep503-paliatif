@@ -164,7 +164,7 @@ function tampilDaftar() {
 }
 
 /* ===================== KERANGKA (sidebar, bilah atas, pencarian) ===================== */
-const MENU = [["/", "Beranda", "beranda"], ["/modul", "Jalur belajar", "modul"], ["/bst", "Panggung bedside", "bst"], ["/atlas", "Atlas tubuh 3D", "atlas"], ["/kasus", "Jejak kasus", "kasus"], ["/latihan", "Arena latihan", "latihan"], ["/rapor", "Perjalananku", "rapor"]];
+const MENU = [["/", "Beranda", "beranda"], ["/modul", "Jalur belajar", "modul"], ["/bst", "Panggung bedside", "bst"], ["/atlas", "Atlas tubuh 3D", "atlas"], ["/kasus", "Jejak kasus", "kasus"], ["/latihan", "Kuis & game", "latihan"], ["/rapor", "Perjalananku", "rapor"]];
 function bangunKerangka() {
   const p = S.profil || {};
   const menu = [...MENU, ...(isDosen() ? [["/dosen", "Ruang dosen", "dosen"]] : [])];
@@ -180,7 +180,7 @@ function bangunKerangka() {
 }
 function tandaiMenu() {
   const r = (location.hash.slice(1) || "/").split("?")[0];
-  const akar = r.startsWith("/p/") ? "/modul" : "/" + (r.split("/")[1] || "");
+  const akar = r.startsWith("/p/") ? "/modul" : /^\/(kuis|game|escape)\//.test(r) ? "/latihan" : "/" + (r.split("/")[1] || "");
   $$("#nav a").forEach(a => a.dataset.r === akar ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 }
 function tutupMenu() { $("#side").classList.remove("open"); $("#tirai").hidden = true; $("#menuBtn").setAttribute("aria-expanded", "false"); }
@@ -193,7 +193,7 @@ const INDEKS = (() => {
   PD.JADWAL.forEach(p => a.push({ t: `${judulP(p.no)}`, k: `Modul ${p.no} · Pertemuan ${p.romawi}`, u: `#/p/${p.no}`, s: [judulP(p.no), p.judul, (p.bahanKajian || []).join(" "), p.kasus || "", p.game || "", (PD.MODUL[p.no] || [])[1] || ""].join(" ") }));
   (PD.P1.glosarium || []).forEach(g => a.push({ t: g.istilah, k: "Glosarium · Modul 1", u: "#/p/1?bag=rujukan", s: g.istilah + " " + g.arti }));
   PD.ATLAS.forEach(x => a.push({ t: x.nama, k: "Atlas tubuh 3D", u: `#/atlas?paket=${x.hash}`, s: x.nama + " " + x.misi }));
-  [["Panggung bedside", "#/bst", "bst role play simulasi kartu kasus peran pemicu debriefing rubrik observer"], ["Jejak kasus", "#/kasus", "kasus interaktif kelompok askep pilihan"], ["Arena latihan", "#/latihan", "latihan soal kuis"], ["Perjalananku", "#/rapor", "rapor nilai pre-test post-test progres grafik"]]
+  [["Panggung bedside", "#/bst", "bst role play simulasi kartu kasus peran pemicu debriefing rubrik observer"], ["Jejak kasus", "#/kasus", "kasus interaktif kelompok askep pilihan"], ["Kuis & game", "#/latihan", "kuis kelompok game escape room latihan soal seret cocokkan"], ["Perjalananku", "#/rapor", "rapor nilai pre-test post-test progres grafik"]]
     .forEach(([t, u, s]) => a.push({ t, k: "Halaman", u, s: t + " " + s }));
   return a;
 })();
@@ -328,6 +328,9 @@ function rute() {
   else if (path === "/atlas") { const v = tampilTetap("atlas", vAtlas); v._buka && v._buka(q.get("paket")); }
   else if (path === "/kasus") main.appendChild(vKasus());
   else if (path === "/latihan") main.appendChild(vLatihan(q.get("p")));
+  else if ((m = path.match(/^\/kuis\/([1-5])$/))) main.appendChild(vKuisKelompok(Number(m[1]), q));
+  else if ((m = path.match(/^\/game\/(\d+)$/))) main.appendChild(vGame(Number(m[1])));
+  else if ((m = path.match(/^\/escape\/([a-z]+)$/))) main.appendChild(vEscape(m[1]));
   else if (path === "/rapor") main.appendChild(vRapor());
   else if (path === "/dosen" && isDosen()) main.appendChild(vDosen());
   else if (path === "/privasi") main.appendChild(vPrivasi());
@@ -448,7 +451,7 @@ function vPertemuan(no, bagAwal) {
   if (!terbuka(p)) return h(`<section>${head}<div class="note"><b>${ik("kunci", "width:18px;height:18px;vertical-align:-3px")} Modul ini belum dibuka.</b> Modul dibuka pada ${esc(tglPanjang(tanggalKelas(p, S.profil.kelas)))} sesuai jadwal Kelas ${esc(kelasLabel(S.profil.kelas))}.</div></section>`);
   if (p.jenis === "Ujian") {
     const dari = no === 8 ? BELAJAR.filter(x => x.no < 8) : BELAJAR.filter(x => x.no > 8);
-    return h(`<section class="stack-l">${head}<div class="card stack"><p>${esc(p.kemampuan)}. Ujian dilaksanakan di kelas. Gunakan Arena latihan untuk mengulang soal dari modul berikut.</p>
+    return h(`<section class="stack-l">${head}<div class="card stack"><p>${esc(p.kemampuan)}. Ujian dilaksanakan di kelas. Gunakan Kuis & game untuk mengulang soal dari modul berikut.</p>
       <div class="mods">${dari.map(x => kartuModul(x)).join("")}</div><a class="btn" style="width:max-content" href="#/latihan?p=${dari.map(x => x.no).join(",")}">Latihan soal modul ${dari[0].no}–${dari[dari.length - 1].no}</a></div></section>`);
   }
   if (d) ambilSlide(d.berkas).catch(() => {}); // mulai unduh slide sejak halaman dibuka
@@ -465,7 +468,7 @@ function vPertemuan(no, bagAwal) {
   const render = () => {
     gambarLangkah(); isi.replaceChildren();
     const idx = LANGKAH.findIndex(l => l[0] === aktif);
-    if (aktif === "capaian") isi.appendChild(sec(1, "Capaian pembelajaran", [`<dl class="capai"><dt>Sub-CPMK ${p.subCpmk}</dt><dd>Mahasiswa mampu ${esc(p.kemampuan.charAt(0).toLowerCase() + p.kemampuan.slice(1))} (${esc(p.ranah)}).</dd><dt>CPMK</dt><dd>${esc(p.cpmk)}${p.bobot ? ` · bobot ${p.bobot}%` : ""}</dd><dt>Bahan kajian</dt><dd>${esc(p.bahanKajian.join(" · "))}</dd>${p.kuisRps ? `<dt>Kuis</dt><dd>${esc(p.kuisRps)}</dd>` : ""}${p.tugas ? `<dt>Tugas</dt><dd>${esc(p.tugas)}</dd>` : ""}</dl>`,
+    if (aktif === "capaian") isi.appendChild(sec(1, "Capaian pembelajaran", [`<dl class="capai"><dt>Sub-CPMK ${p.subCpmk}</dt><dd>Mahasiswa mampu ${esc(p.kemampuan.charAt(0).toLowerCase() + p.kemampuan.slice(1))} (${esc(p.ranah)}).</dd><dt>CPMK</dt><dd>${esc(p.cpmk)}${p.bobot ? ` · bobot ${p.bobot}%` : ""}</dd><dt>Bahan kajian</dt><dd>${esc(p.bahanKajian.join(" · "))}</dd>${p.kuisRps ? `<dt>Kuis</dt><dd>${esc(p.kuisRps)}</dd>` : ""}${G.MODUL[p.no] ? `<dt>Game</dt><dd><a href="#/game/${p.no}">${esc(G.MODUL[p.no].judul)}</a> · ${JENIS_GAME[G.MODUL[p.no].jenis]}</dd>` : ""}${p.tugas ? `<dt>Tugas</dt><dd>${esc(p.tugas)}</dd>` : ""}</dl>`,
       c ? `<div><b>Indikator</b><ol style="margin-top:6px">${c.indikator.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>` : `<p class="mute small">Indikator rinci ada di slide capaian pembelajaran pada bagian Materi.</p>`]));
     if (aktif === "pre") isi.appendChild(sec(2, "Pre-test", [`<p class="mute small">${pre.length} soal untuk mengaktifkan pengetahuan awal. Boleh diulang; nilai pertama menjadi bukti keaktifan.</p>`, pre.length ? blokNilai(no, pre, "pre", () => { gambarLangkah(); }) : `<p class="mute">Modul ini tidak memiliki pre-test.</p>`]));
     if (aktif === "materi") {
@@ -892,23 +895,44 @@ function kasusDosen() {
 }
 
 /* ===================== ARENA LATIHAN ===================== */
+/* ===================== ARENA: KUIS KELOMPOK, GAME, ESCAPE ROOM ===================== */
+const G = window.GAME || { MODUL: {}, ESCAPE: [] };
+const KUIS_MODUL = { 1: 3, 2: 5, 3: 7, 4: 11, 5: 14 };
+const KUIS_JUDUL = { 1: "Konsep dan etik paliatif", 2: "Kebijakan, budaya, dan patofisiologi", 3: "Komunikasi, berduka, dan berita buruk", 4: "Nyeri, gejala, dan kegawatan", 5: "Pengkajian paliatif holistik" };
+const JENIS_GAME = { kelompok: "Seret-lepas", urut: "Urutkan", cocok: "Mencocokkan" };
+const acakArr = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const fmtWaktu = d => `${Math.floor(d / 60)}:${String(Math.max(0, d) % 60).padStart(2, "0")}`;
+const escapeTerbuka = r => isDosen() || r.syarat.every(n => selesai(n));
+const rekorEscape = () => { try { return JSON.parse(ls.get("kep503:escape") || "{}"); } catch { return {}; } };
+const kembaliArena = `<a class="small" href="#/latihan" style="width:max-content">‹ Kuis &amp; game</a>`;
+
 function vLatihan(pilihAwal) {
   const bisa = BELAJAR.filter(p => terbuka(p) && bankSoal(p.no).length);
   let pilih = new Set((pilihAwal || "").split(",").map(Number).filter(n => bisa.some(p => p.no === n)));
   if (!pilih.size) pilih = new Set(bisa.map(p => p.no));
-  const el = h(`<section class="stack-l"><div class="judul-hal" style="margin-bottom:0"><div><h1>Arena latihan</h1><p class="mute">Latihan bebas dari bank soal modul yang sudah dibuka. Boleh diulang sesering mungkin; skor latihan tidak masuk rapor. Tidak ada papan peringkat: yang penting kemajuanmu sendiri.</p></div></div>
-    <div class="card stack"><h2>Pilih modul</h2><div class="chips" data-pil>${bisa.map(p => `<button type="button" class="chip" data-no="${p.no}" aria-pressed="${pilih.has(p.no)}">${p.no}. ${esc(judulP(p.no))}</button>`).join("")}</div>
+  const kartuGame = Object.keys(G.MODUL).map(Number).map(no => {
+    const g = G.MODUL[no], p = PD.JADWAL.find(x => x.no === no), buka = terbuka(p);
+    return `<a class="gcard${buka ? "" : " kunci"}" href="${buka ? `#/game/${no}` : "#/latihan"}" ${buka ? "" : 'aria-disabled="true" data-kunci'} style="--c:${no % 3 === 0 ? "var(--acc)" : no % 3 === 1 ? "var(--pri)" : "#5B7FA6"}"><span class="mute small">Modul ${no} · ${JENIS_GAME[g.jenis]}</span><b>${esc(g.judul)}</b><span class="small ${buka ? "" : "mute"}">${buka ? "Main ›" : "Terbuka " + esc(tglPendek(tanggalKelas(p, isDosen() ? "A" : S.profil.kelas)))}</span></a>`;
+  }).join("");
+  const rek = rekorEscape();
+  const kartuEscape = G.ESCAPE.map(r => { const b = escapeTerbuka(r), rk = rek[r.id];
+    return `<a class="gcard${b ? "" : " kunci"}" href="${b ? `#/escape/${r.id}` : "#/latihan"}" ${b ? "" : 'aria-disabled="true" data-kunci'} style="--c:${r.warna}"><span class="mute small">Escape room · Modul ${r.syarat.join(" & ")}</span><b>${esc(r.judul)}</b><span class="small ${b ? "" : "mute"}">${b ? (rk ? `Rekor ${fmtWaktu(rk.detik)} · ${rk.salah} salah ›` : "Masuk ›") : "Selesaikan post-test modul " + r.syarat.join(" dan ")}</span></a>`; }).join("");
+  const el = h(`<section class="stack-l"><div class="judul-hal" style="margin-bottom:0"><div><h1>Kuis &amp; game</h1><p class="mute">Kuis kelompok dinilai dan dikerjakan sekali per kelompok saat dibuka dosen. Game, escape room, dan latihan acak boleh diulang sesering mungkin dan tidak masuk rapor.</p></div></div>
+    <section class="card stack"><div class="row" style="justify-content:space-between"><h2>Kuis kelompok</h2>${isDosen() ? '<a class="btn ghost sm" href="#/dosen">Buka/tutup di Ruang dosen</a>' : ""}</div><div data-kuis><p class="mute small"><span class="memproses">Memuat status kuis…</span></p></div></section>
+    <section class="stack"><h2>Game per modul</h2><div class="game-grid">${kartuGame}</div></section>
+    <section class="stack"><h2>Escape room</h2><p class="mute small" style="margin-top:-6px">Pecahkan teka-teki berurutan untuk membuka kode. Terbuka setelah post-test modul terkait selesai.</p><div class="game-grid">${kartuEscape}</div></section>
+    <div class="card stack"><h2>Latihan acak</h2><div class="chips" data-pil>${bisa.map(p => `<button type="button" class="chip" data-no="${p.no}" aria-pressed="${pilih.has(p.no)}">${p.no}. ${esc(judulP(p.no))}</button>`).join("")}</div>
      <div class="row"><button class="btn" type="button" data-mulai>Mulai 10 soal acak</button><button class="btn line sm" type="button" data-semua>Pilih semua</button><span class="mute small" data-jml></span></div></div>
     <div data-arena></div>
-    <div class="card stack"><h2>Jadwal kuis di kelas</h2><p class="mute small">Kuis berbasis vignet dikerjakan di kelas sesuai jadwal RPS; Arena latihan membantu persiapannya.</p><div class="jadwal-list">${PD.JADWAL.filter(x => x.kuisRps).map(x => `<a href="#/p/${x.no}"><b class="tgl">${esc(tglPendek(tanggalKelas(x, isDosen() ? "A" : S.profil.kelas))).replace(" ", "<br>")}</b><span><b style="font-size:14px">${esc(x.kuisRps)}</b><br><span class="mute small">Modul ${x.no} · ${esc(judulP(x.no))}</span></span></a>`).join("")}</div></div></section>`);
+    <div class="card stack"><h2>Jadwal kuis di kelas</h2><div class="jadwal-list">${PD.JADWAL.filter(x => x.kuisRps).map(x => `<a href="#/p/${x.no}"><b class="tgl">${esc(tglPendek(tanggalKelas(x, isDosen() ? "A" : S.profil.kelas))).replace(" ", "<br>")}</b><span><b style="font-size:14px">${esc(x.kuisRps)}</b><br><span class="mute small">Modul ${x.no} · ${esc(judulP(x.no))}</span></span></a>`).join("")}</div></div></section>`);
   const jml = () => { const n = [...pilih].reduce((a, no) => a + bankSoal(no).length, 0); $("[data-jml]", el).textContent = `${n} soal tersedia dari ${pilih.size} modul`; $("[data-mulai]", el).disabled = !n; };
   el.addEventListener("click", e => {
+    if (e.target.closest("[data-kunci]")) { e.preventDefault(); toast("Belum terbuka. Selesaikan modul terkait lebih dulu."); return; }
     const c = e.target.closest("[data-no]"); if (c) { const n = Number(c.dataset.no); pilih.has(n) ? pilih.delete(n) : pilih.add(n); c.setAttribute("aria-pressed", pilih.has(n)); jml(); }
     if (e.target.closest("[data-semua]")) { pilih = new Set(bisa.map(p => p.no)); $$("[data-no]", el).forEach(x => x.setAttribute("aria-pressed", "true")); jml(); }
     if (e.target.closest("[data-mulai]")) {
       const bank = [...pilih].flatMap(no => bankSoal(no).map(s => ({ ...s, no })));
-      const set = bank.map(s => [Math.random(), s]).sort((a, b) => a[0] - b[0]).slice(0, 10).map(x => x[1]);
-      const ar = $("[data-arena]", el);
+      const set = acakArr(bank).slice(0, 10), ar = $("[data-arena]", el);
       ar.replaceChildren(h(`<div class="card stack"></div>`));
       $(".card", ar).appendChild(kuis("Latihan acak", set, skor => {
         $(".card", ar).innerHTML = `<h2>Skor latihan: ${skor}</h2><p class="mute">${skor >= 80 ? "Bagus sekali. Pertahankan!" : skor >= 60 ? "Sudah baik. Ulangi soal yang belum tepat lewat modulnya." : "Tidak apa-apa. Buka lagi materi modulnya, lalu coba latihan ini lagi."}</p><div class="row"><button class="btn" type="button" data-mulai>Latihan lagi</button></div>`;
@@ -917,7 +941,258 @@ function vLatihan(pilihAwal) {
     }
   });
   if (!bisa.length) $("[data-pil]", el).innerHTML = '<p class="mute">Belum ada modul yang dibuka.</p>';
-  jml(); return el;
+  jml();
+  const kotak = $("[data-kuis]", el);
+  const baris = (no, kanan) => `<div class="kuis-baris"><span class="nomor">${no}</span><span class="grow"><b>Kuis ${no} · ${esc(KUIS_JUDUL[no])}</b><br><span class="mute small">Modul ${KUIS_MODUL[no]} · 10 soal · dikerjakan bersama kelompok</span></span>${kanan}</div>`;
+  const muatStatus = () => {
+    if (isDosen()) { kotak.innerHTML = [1, 2, 3, 4, 5].map(no => baris(no, `<span class="row" style="gap:6px">${["A", "B", "C"].map(pk => `<a class="btn line sm" href="#/kuis/${no}?paket=${pk}">Paket ${pk}</a>`).join("")}</span>`)).join("") + '<p class="mute small">Pratinjau memuat kunci dan rasional. Mahasiswa hanya melihat soal tanpa kunci.</p>'; return; }
+    api("statusKuis").then(r => {
+      kotak.innerHTML = `<p class="mute small">Kelompok ${r.kelompok} · Kelas ${esc(kelasLabel(r.kelas))}. Satu anggota (ketua) mengerjakan untuk seluruh kelompok.</p>` + r.kuis.map(k => baris(k.no,
+        k.status === "buka" ? `<a class="btn sm" href="#/kuis/${k.no}">Mulai</a>`
+        : k.status === "berjalan" ? `<a class="btn sm" href="#/kuis/${k.no}">Lanjutkan · ${fmtWaktu(k.sisa)}</a>`
+        : k.status === "selesai" ? `<span class="row" style="gap:8px"><span class="tag hijau">Skor ${k.skor}</span>${k.pembahasan ? `<a class="btn line sm" href="#/kuis/${k.no}?bahas=1">Pembahasan</a>` : '<span class="mute small">Pembahasan setelah kuis ditutup</span>'}</span>`
+        : '<span class="tag">Belum dibuka</span>')).join("");
+    }).catch(e => {
+      if (/kelompok/i.test(pesanGalat(e))) { kotak.replaceChildren(h(`<p class="mute small">Pilih kelompok Anda dulu agar kuis tercatat untuk kelompok.</p>`), formKelompok(muatStatus)); }
+      else kotak.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`;
+    });
+  };
+  muatStatus();
+  return el;
+}
+
+/* ---------- Kuis kelompok (dinilai server) ---------- */
+function vKuisKelompok(no, q) {
+  const el = h(`<section class="stack-l" style="max-width:860px">${kembaliArena}<div data-isi><p class="mute"><span class="memproses">Memuat kuis…</span></p></div></section>`);
+  const isi = $("[data-isi]", el), judul = `Kuis ${no} · ${KUIS_JUDUL[no]}`;
+  const galat = e => isi.innerHTML = `<div class="card stack"><h1 style="font-size:26px">${esc(judul)}</h1><div class="note">${esc(pesanGalat(e))}</div><a class="btn line" href="#/latihan" style="width:max-content">Kembali</a></div>`;
+  const daftarSoal = (soal, tandai) => `<ol class="kuis-list">${soal.map((s, i) => `<li class="card stack"><p><b>Soal ${i + 1}.</b> ${esc(s.tanya)}</p><div class="stack">${s.opsi.map((o, j) => `<div class="opt ${tandai(s, j)}"><b>${"ABCD"[j]}</b><span>${esc(o)}</span></div>`).join("")}</div>${s.rasional ? `<div class="umpan"><span>${ik("modul", "width:18px;height:18px")}</span><span>${esc(s.rasional)}${s.rujukan ? `<br><span class="mute small">Rujukan: ${esc(s.rujukan)}</span>` : ""}</span></div>` : ""}</li>`).join("")}</ol>`;
+
+  if (isDosen()) {
+    const paket = (q.get("paket") || "A").toUpperCase();
+    isi.innerHTML = `<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Pratinjau dosen · berisi kunci</span><h1>${esc(judul)}</h1><div class="chips" style="margin-top:10px">${["A", "B", "C"].map(p => `<a class="chip" href="#/kuis/${no}?paket=${p}" aria-pressed="${p === paket}">Paket ${p}</a>`).join("")}</div></div></div><div data-soal><p class="mute"><span class="memproses">Memuat soal paket ${paket}…</span></p></div>`;
+    api("pratinjauKuis", { no, paket }).then(r => {
+      $("[data-soal]", isi).innerHTML = r.soal.length ? `<p class="mute small">${r.soal.length} soal aktif di lembar Bank_Kuis. Ubah teks atau kunci langsung di Google Sheets; perubahan berlaku untuk percobaan berikutnya.</p>` + daftarSoal(r.soal.map(s => ({ ...s, rujukan: s.rujukan })), (s, j) => j === s.kunci ? "ok" : "") : '<div class="note">Paket ini belum memiliki soal aktif.</div>';
+    }).catch(e => $("[data-soal]", isi).innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
+    return el;
+  }
+  if (q.get("bahas")) {
+    api("pembahasanKuis", { no }).then(r => {
+      isi.innerHTML = `<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Pembahasan kelompok</span><h1>${esc(judul)}</h1><p class="mute">Skor kelompok ${r.skor} (${r.benar} dari ${r.soal.length} benar). Jawaban tepat bergaris hijau; jawaban kelompok yang belum tepat bergaris merah.</p></div></div>` +
+        daftarSoal(r.soal, (s, j) => j === s.kunci ? (s.jawab === j ? "ok" : "kunci") : s.jawab === j ? "no" : "");
+    }).catch(galat);
+    return el;
+  }
+  const intro = st => {
+    isi.innerHTML = `<div class="card stack"><span class="tag hijau" style="width:max-content">Modul ${KUIS_MODUL[no]} · Kelompok ${st.kelompok}</span><h1 style="font-size:clamp(24px,3vw,34px)">${esc(judul)}</h1>
+      <ul class="stack small" style="gap:6px"><li>10 soal vignet, waktu <b>${st.durasi || 10} menit</b> sejak tombol Mulai ditekan.</li><li>Dikerjakan <b>sekali</b> untuk seluruh kelompok; diskusikan jawaban bersama, ketua yang menekan.</li><li>Jawaban tersimpan otomatis di perangkat ini. Bila halaman tertutup, buka lagi dan tekan Lanjutkan.</li><li>Saat waktu habis, jawaban terkirim otomatis. Pembahasan dibuka setelah dosen menutup kuis.</li></ul>
+      <div class="row"><button class="btn" type="button" data-mulai>Mulai sekarang</button><span class="small" data-st aria-live="polite"></span></div></div>`;
+    $("[data-mulai]", isi).onclick = async () => {
+      if (!await konfirmasi("Mulai kuis sekarang?", `Waktu ${st.durasi || 10} menit langsung berjalan dan kuis hanya bisa dikerjakan sekali per kelompok.`, "Mulai")) return;
+      $("[data-st]", isi).innerHTML = '<span class="memproses">Menyiapkan soal…</span>';
+      api("mulaiKuis", { no }).then(kerjakan).catch(galat);
+    };
+  };
+  const kerjakan = d => {
+    const kunci = "kep503:kuis:" + d.id;
+    let jaw = {}; try { jaw = Object.assign({}, d.jawaban || {}, JSON.parse(ss.get(kunci) || "{}")); } catch {}
+    const akhir = Date.now() + d.sisa * 1000; let jalan = null, terkirim = false;
+    isi.innerHTML = `<div class="kuis-top card"><b class="grow">${esc(judul)}</b><span class="tag hijau">Paket ${esc(d.paket)}</span><span class="jam" data-jam role="timer" aria-label="Sisa waktu">--:--</span></div>
+      <ol class="kuis-list">${d.soal.map((s, i) => `<li class="card stack" data-id="${esc(s.id)}"><p><b>Soal ${i + 1}.</b> ${esc(s.tanya)}</p><div class="stack" role="group" aria-label="Pilihan soal ${i + 1}">${s.opsi.map((o, j) => `<button type="button" class="opt" data-j="${j}" aria-pressed="${jaw[s.id] === j}"><b>${"ABCD"[j]}</b><span>${esc(o)}</span></button>`).join("")}</div></li>`).join("")}</ol>
+      <div class="kuis-kaki card"><span class="small" data-terisi aria-live="polite"></span><span class="grow"></span><span class="small galat" data-st></span><button class="btn" type="button" data-kirim>Kirim jawaban kelompok</button></div>`;
+    const terisi = () => $("[data-terisi]", isi).textContent = `${Object.keys(jaw).length} dari ${d.soal.length} soal terjawab`;
+    terisi();
+    isi.addEventListener("click", e => {
+      const b = e.target.closest(".opt[data-j]"); if (!b || terkirim) return;
+      const li = b.closest("[data-id]"); jaw[li.dataset.id] = Number(b.dataset.j);
+      $$(".opt", li).forEach(x => x.setAttribute("aria-pressed", x === b)); ss.set(kunci, JSON.stringify(jaw)); terisi();
+    });
+    const tik = () => { const s = Math.round((akhir - Date.now()) / 1000), j = $("[data-jam]", isi); if (!j) return; j.textContent = fmtWaktu(Math.max(0, s)); j.classList.toggle("awas", s <= 60); if (s <= 0) kirim(true); };
+    const kirim = async otomatis => {
+      if (terkirim) return;
+      if (!otomatis) { const kosong = d.soal.length - Object.keys(jaw).length; if (!await konfirmasi("Kirim jawaban kelompok?", (kosong ? `${kosong} soal belum dijawab. ` : "") + "Jawaban tidak dapat diubah setelah dikirim.", "Kirim")) return; }
+      terkirim = true; clearInterval(jalan);
+      const tb = $("[data-kirim]", isi); tb.disabled = true; $("[data-st]", isi).innerHTML = `<span class="memproses">${otomatis ? "Waktu habis, mengirim…" : "Mengirim…"}</span>`;
+      try {
+        const r = await api("kirimKuis", { no, jawaban: jaw }); ss.del(kunci);
+        isi.innerHTML = `<div class="card stack" style="text-align:center;align-items:center"><span class="tag hijau">Terkirim</span><p class="skor-besar">${r.skor}</p><p><b>${r.benar} dari ${r.jumlah} soal benar</b></p>${r.terlambat ? '<p class="note">Jawaban diterima setelah batas waktu dan ditandai terlambat untuk dosen.</p>' : ""}<p class="mute">Pembahasan per soal dibuka setelah dosen menutup kuis untuk kelasmu.</p><a class="btn" href="#/latihan">Kembali ke Kuis &amp; game</a></div>`;
+      } catch (er) { terkirim = false; tb.disabled = false; $("[data-st]", isi).textContent = pesanGalat(er) + " Tekan kirim lagi."; }
+    };
+    $("[data-kirim]", isi).onclick = () => kirim(false);
+    tik(); jalan = setInterval(tik, 1000);
+    bersihkan = () => clearInterval(jalan);
+  };
+  api("statusKuis").then(r => {
+    const k = r.kuis.find(x => x.no === no);
+    if (k.status === "berjalan") api("mulaiKuis", { no }).then(kerjakan).catch(galat);
+    else if (k.status === "buka") intro({ ...k, kelompok: r.kelompok });
+    else if (k.status === "selesai") isi.innerHTML = `<div class="card stack"><h1 style="font-size:26px">${esc(judul)}</h1><p>Kelompok ${r.kelompok} sudah mengerjakan kuis ini dengan skor <b>${k.skor}</b>.</p>${k.pembahasan ? `<a class="btn" href="#/kuis/${no}?bahas=1" style="width:max-content">Lihat pembahasan</a>` : '<p class="mute">Pembahasan dibuka setelah dosen menutup kuis.</p>'}</div>`;
+    else isi.innerHTML = `<div class="card stack"><h1 style="font-size:26px">${esc(judul)}</h1><p class="mute">Kuis ini belum dibuka dosen untuk kelasmu. Sambil menunggu, coba latihan acak dan game Modul ${KUIS_MODUL[no]}.</p><a class="btn line" href="#/latihan" style="width:max-content">Kembali</a></div>`;
+  }).catch(e => { if (/kelompok/i.test(pesanGalat(e))) isi.replaceChildren(formKelompok(() => rute())); else galat(e); });
+  return el;
+}
+
+/* ---------- Game modul (latihan, tidak dinilai) ---------- */
+function vGame(no) {
+  const g = G.MODUL[no], p = PD.JADWAL.find(x => x.no === no);
+  if (!g || !p) return h(`<section class="stack-l">${kembaliArena}<div class="note">Game tidak ditemukan.</div></section>`);
+  if (!terbuka(p)) return h(`<section class="stack-l">${kembaliArena}<div class="card stack"><h1 style="font-size:26px">${esc(g.judul)}</h1><p class="mute">Game ini terbuka bersama Modul ${no} pada ${esc(tglPanjang(tanggalKelas(p, S.profil.kelas)))}.</p></div></section>`);
+  const el = h(`<section class="stack-l" style="max-width:920px">${kembaliArena}<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Modul ${no} · ${JENIS_GAME[g.jenis]}</span><h1>${esc(g.judul)}</h1><p class="mute">${esc(g.petunjuk)}</p></div><a class="btn ghost sm" href="#/p/${no}">Buka materi modul</a></div><div data-main></div></section>`);
+  const main = $("[data-main]", el);
+  const mulai = () => main.replaceChildren((g.jenis === "kelompok" ? gameKelompok : g.jenis === "urut" ? gameUrut : gameCocok)(g, mulai));
+  mulai(); return el;
+}
+function hasilGame(benar, n, umpan, ulang) {
+  const el = h(`<div class="card stack" role="status"><h2>${benar === n ? "Sempurna!" : benar >= n * .7 ? "Hampir tepat." : "Ayo coba lagi."} ${benar} dari ${n} tepat</h2><p class="mute">${esc(umpan)}</p><div class="row"><button class="btn" type="button">${ik("ulang", "width:16px;height:16px")}Main lagi</button><a class="btn line" href="#/latihan">Game lain</a></div></div>`);
+  $("button", el).onclick = ulang; return el;
+}
+/* Ketuk-lalu-ketuk untuk layar sentuh, seret-lepas untuk tetikus. */
+function gameKelompok(g, ulang) {
+  const kartu = acakArr(g.kartu.map((k, i) => ({ i, t: k[0], w: k[1] }))), pos = {};
+  let pilih = null, beres = false;
+  const el = h(`<div class="stack"><div class="card stack"><p class="small mute">Ketuk kartu lalu ketuk wadah tujuan, atau seret dengan tetikus. Ketuk kartu yang sudah ditempatkan untuk memindahkannya.</p><div class="pool" data-pool></div></div>
+    <div class="wadah-grid">${g.wadah.map((w, j) => `<div class="wadah" data-w="${j}" tabindex="0" role="button" aria-label="Tempatkan ke ${esc(w)}"><b>${esc(w)}</b><div class="isi" data-isi></div></div>`).join("")}</div>
+    <div class="row"><button class="btn" type="button" data-periksa disabled>Periksa jawaban</button><span class="small mute" data-st aria-live="polite"></span></div><div data-ub></div></div>`);
+  const kartuHTML = k => `<button type="button" class="gk${beres ? (k.w === pos[k.i] ? " ok" : " no") : ""}" ${beres ? "disabled" : 'draggable="true"'} data-k="${k.i}" aria-pressed="${pilih === k.i}">${esc(k.t)}${beres && k.w !== pos[k.i] ? `<span class="seharusnya">Seharusnya: ${esc(g.wadah[k.w])}</span>` : ""}</button>`;
+  const gambar = () => {
+    $("[data-pool]", el).innerHTML = kartu.filter(k => pos[k.i] === undefined).map(kartuHTML).join("") || '<p class="mute small">Semua kartu sudah ditempatkan.</p>';
+    $$(".wadah", el).forEach(w => { w.classList.toggle("aktif", pilih !== null); $("[data-isi]", w).innerHTML = kartu.filter(k => pos[k.i] === +w.dataset.w).map(kartuHTML).join(""); });
+    const n = Object.keys(pos).length; $("[data-periksa]", el).disabled = beres || n < kartu.length; $("[data-st]", el).textContent = beres ? "" : `${n} dari ${kartu.length} kartu ditempatkan`;
+  };
+  const taruh = (ki, j) => { if (j === null) delete pos[ki]; else pos[ki] = j; pilih = null; gambar(); };
+  el.addEventListener("click", e => {
+    if (beres) return;
+    const k = e.target.closest(".gk"), w = e.target.closest(".wadah");
+    if (k) { const ki = +k.dataset.k; pilih = pilih === ki ? null : ki; gambar(); const b = $(`.gk[data-k="${ki}"]`, el); b && b.focus(); return; }
+    if (w && pilih !== null) { taruh(pilih, +w.dataset.w); return; }
+    if (e.target.closest("[data-pool]") && pilih !== null) taruh(pilih, null);
+    if (e.target.closest("[data-periksa]")) { beres = true; pilih = null; gambar(); const benar = kartu.filter(k => pos[k.i] === k.w).length; $("[data-ub]", el).replaceChildren(hasilGame(benar, kartu.length, g.umpan, ulang)); $("[data-ub]", el).scrollIntoView({ block: "nearest", behavior: reduksi ? "auto" : "smooth" }); }
+  });
+  el.addEventListener("keydown", e => { const w = e.target.closest(".wadah"); if (w && e.target === w && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); w.click(); } });
+  el.addEventListener("dragstart", e => { const k = e.target.closest(".gk"); if (k) { e.dataTransfer.setData("text/plain", k.dataset.k); e.dataTransfer.effectAllowed = "move"; } });
+  el.addEventListener("dragover", e => { if (e.target.closest(".wadah, [data-pool]")) e.preventDefault(); });
+  el.addEventListener("drop", e => { const t = e.target.closest(".wadah, [data-pool]"); if (!t) return; e.preventDefault(); const ki = Number(e.dataTransfer.getData("text/plain")); if (Number.isNaN(ki)) return; taruh(ki, t.classList.contains("wadah") ? +t.dataset.w : null); });
+  gambar(); return el;
+}
+function gameUrut(g, ulang) {
+  let urut = g.langkah.map((t, i) => ({ i, t }));
+  do { urut = acakArr(urut); } while (urut.every((x, j) => x.i === j));
+  let beres = false, seret = null;
+  const el = h(`<div class="stack"><div class="card stack"><p class="small mute">Gunakan tombol panah atau seret baris untuk mengubah urutan.</p><ol class="urut" data-list></ol></div><div class="row"><button class="btn" type="button" data-periksa>Periksa urutan</button></div><div data-ub></div></div>`);
+  const gambar = fokus => {
+    $("[data-list]", el).innerHTML = urut.map((x, j) => `<li data-j="${j}" ${beres ? `class="${x.i === j ? "ok" : "no"}"` : 'draggable="true"'}><span class="t">${esc(x.t)}${beres && x.i !== j ? `<span class="seharusnya">Seharusnya langkah ${x.i + 1}</span>` : ""}</span>${beres ? "" : `<span class="gerak"><button type="button" data-naik aria-label="Naikkan" ${j === 0 ? "disabled" : ""}>↑</button><button type="button" data-turun aria-label="Turunkan" ${j === urut.length - 1 ? "disabled" : ""}>↓</button></span>`}</li>`).join("");
+    if (fokus) { const b = $(`li[data-j="${fokus[0]}"] [${fokus[1]}]`, el) || $(`li[data-j="${fokus[0]}"] button`, el); b && b.focus(); }
+  };
+  const pindah = (a, b) => { const [x] = urut.splice(a, 1); urut.splice(b, 0, x); };
+  el.addEventListener("click", e => {
+    if (beres) return;
+    const li = e.target.closest("li[data-j]"); const j = li ? +li.dataset.j : -1;
+    if (e.target.closest("[data-naik]") && j > 0) { pindah(j, j - 1); gambar([j - 1, "data-naik"]); }
+    if (e.target.closest("[data-turun]") && j < urut.length - 1) { pindah(j, j + 1); gambar([j + 1, "data-turun"]); }
+    if (e.target.closest("[data-periksa]")) { beres = true; gambar(); $("[data-periksa]", el).hidden = true; const benar = urut.filter((x, k) => x.i === k).length; $("[data-ub]", el).replaceChildren(hasilGame(benar, urut.length, g.umpan, ulang)); }
+  });
+  el.addEventListener("dragstart", e => { const li = e.target.closest("li[data-j]"); if (li) { seret = +li.dataset.j; li.classList.add("seret"); e.dataTransfer.setData("text/plain", String(seret)); } });
+  el.addEventListener("dragover", e => { if (e.target.closest("li[data-j]")) e.preventDefault(); });
+  el.addEventListener("drop", e => { const li = e.target.closest("li[data-j]"); if (!li || seret === null) return; e.preventDefault(); pindah(seret, +li.dataset.j); seret = null; gambar(); });
+  el.addEventListener("dragend", () => { seret = null; $$("li.seret", el).forEach(x => x.classList.remove("seret")); });
+  gambar(); return el;
+}
+function gameCocok(g, ulang) {
+  const kiri = g.pasangan.map((p, i) => ({ i, t: p[0] })), kanan = acakArr(g.pasangan.map((p, i) => ({ i, t: p[1] })));
+  const pas = {}; // indeks kiri -> indeks kanan
+  let pk = null, pn = null, beres = false;
+  const el = h(`<div class="stack"><p class="small mute">Ketuk satu item di kiri, lalu pasangannya di kanan. Ketuk pasangan yang sudah terbentuk untuk melepasnya.</p><div class="cocok"><div class="kol" data-kiri></div><div class="kol" data-kanan></div></div><div class="row"><button class="btn" type="button" data-periksa disabled>Periksa pasangan</button><span class="small mute" data-st aria-live="polite"></span></div><div data-ub></div></div>`);
+  const urutan = () => Object.keys(pas).map(Number);
+  const nomor = ki => urutan().indexOf(ki) + 1;
+  const gambar = () => {
+    $("[data-kiri]", el).innerHTML = kiri.map(x => { const ada = pas[x.i] !== undefined;
+      return `<button type="button" class="gk${beres ? (pas[x.i] === x.i ? " ok" : " no") : ""}" data-ki="${x.i}" aria-pressed="${pk === x.i}" ${beres ? "disabled" : ""}>${ada ? `<span class="nb">${nomor(x.i)}</span>` : ""}${esc(x.t)}${beres && pas[x.i] !== x.i ? `<span class="seharusnya">Pasangan tepat: ${esc(g.pasangan[x.i][1])}</span>` : ""}</button>`; }).join("");
+    $("[data-kanan]", el).innerHTML = kanan.map(x => { const ki = urutan().find(k => pas[k] === x.i);
+      return `<button type="button" class="gk" data-kn="${x.i}" aria-pressed="${pn === x.i}" ${beres ? "disabled" : ""}>${ki !== undefined ? `<span class="nb">${nomor(ki)}</span>` : ""}${esc(x.t)}</button>`; }).join("");
+    const n = urutan().length; $("[data-periksa]", el).disabled = beres || n < kiri.length; $("[data-st]", el).textContent = beres ? "" : `${n} dari ${kiri.length} pasangan`;
+  };
+  const coba = () => { if (pk !== null && pn !== null) { Object.keys(pas).forEach(k => { if (pas[k] === pn) delete pas[k]; }); pas[pk] = pn; pk = pn = null; } gambar(); };
+  el.addEventListener("click", e => {
+    if (beres) return;
+    const a = e.target.closest("[data-ki]"), b = e.target.closest("[data-kn]");
+    if (a) { const i = +a.dataset.ki; if (pas[i] !== undefined && pk === null && pn === null) { delete pas[i]; gambar(); return; } pk = pk === i ? null : i; coba(); return; }
+    if (b) { const i = +b.dataset.kn, ki = urutan().find(k => pas[k] === i); if (ki !== undefined && pk === null && pn === null) { delete pas[ki]; gambar(); return; } pn = pn === i ? null : i; coba(); return; }
+    if (e.target.closest("[data-periksa]")) { beres = true; gambar(); const benar = kiri.filter(x => pas[x.i] === x.i).length; $("[data-ub]", el).replaceChildren(hasilGame(benar, kiri.length, g.umpan, ulang)); }
+  });
+  gambar(); return el;
+}
+
+/* ---------- Escape room ---------- */
+function vEscape(id) {
+  const r = G.ESCAPE.find(x => x.id === id);
+  if (!r) return h(`<section class="stack-l">${kembaliArena}<div class="note">Escape room tidak ditemukan.</div></section>`);
+  if (!escapeTerbuka(r)) return h(`<section class="stack-l">${kembaliArena}<div class="card stack"><h1 style="font-size:26px">${esc(r.judul)}</h1><p class="mute">Ruang ini terbuka setelah post-test ${r.syarat.map(n => `<a href="#/p/${n}">Modul ${n}</a>`).join(" dan ")} selesai.</p></div></section>`);
+  const el = h(`<section class="stack-l" style="max-width:820px">${kembaliArena}<div class="card stack escape-kepala" style="--c:${r.warna}"><span class="tag hijau" style="width:max-content">Escape room · Modul ${r.syarat.join(" & ")}</span><h1 style="font-size:clamp(24px,3vw,34px)">${esc(r.judul)}</h1><p>${esc(r.cerita)}</p><div class="gembok" data-gembok aria-label="Kode gembok"></div></div><div data-main></div></section>`);
+  let i = 0, salah = 0; const t0 = Date.now(), terbukaH = [];
+  const gembok = () => $("[data-gembok]", el).innerHTML = r.teka.map((t, j) => `<span class="${terbukaH[j] ? "buka" : ""}">${terbukaH[j] ? esc(t.huruf) : "?"}</span>`).join("");
+  const teka = () => {
+    const t = r.teka[i], urut = acakArr(t.opsi.map((o, j) => j));
+    const m = h(`<div class="card stack"><span class="mute small">Teka-teki ${i + 1} dari ${r.teka.length}</span><p><em>${esc(t.cerita)}</em></p><h2>${esc(t.tanya)}</h2><div class="stack" data-opsi>${urut.map((j, k) => `<button type="button" class="opt" data-j="${j}"><b>${"ABCD"[k]}</b><span>${esc(t.opsi[j])}</span></button>`).join("")}</div><div data-ub aria-live="polite"></div></div>`);
+    m.addEventListener("click", e => {
+      const b = e.target.closest(".opt"); if (!b || b.disabled) return;
+      if (+b.dataset.j === t.kunci) {
+        b.classList.add("ok"); $$(".opt", m).forEach(x => x.disabled = true); terbukaH[i] = true; gembok();
+        const akhir = i === r.teka.length - 1;
+        $("[data-ub]", m).innerHTML = `<div class="umpan"><span>✓</span><span><b>Terbuka: ${esc(t.huruf)}</b></span></div><button class="btn" type="button" data-lanjut style="margin-top:10px">${akhir ? "Buka gembok" : "Teka-teki berikutnya"}</button>`;
+        $("[data-lanjut]", m).onclick = () => { if (akhir) selesaiR(); else { i++; teka(); } }; $("[data-lanjut]", m).focus();
+      } else {
+        salah++; b.classList.add("no"); b.disabled = true; if (!reduksi) { m.classList.remove("goyang"); void m.offsetWidth; m.classList.add("goyang"); }
+        $("[data-ub]", m).innerHTML = `<div class="umpan"><span>✗</span><span><b>Belum terbuka.</b> Petunjuk: ${esc(t.petunjuk)}</span></div>`;
+      }
+    });
+    $("[data-main]", el).replaceChildren(m);
+  };
+  const selesaiR = () => {
+    const detik = Math.round((Date.now() - t0) / 1000), rek = rekorEscape(), lama = rek[r.id];
+    const baru = !lama || salah < lama.salah || (salah === lama.salah && detik < lama.detik);
+    if (baru) { rek[r.id] = { detik, salah }; ls.set("kep503:escape", JSON.stringify(rek)); }
+    const m = h(`<div class="card stack" style="text-align:center;align-items:center"><span class="tag hijau">Berhasil keluar</span><h2>${esc(r.penutup)}</h2><p class="mute">Waktu ${fmtWaktu(detik)} · ${salah} jawaban salah${baru ? " · rekor baru di perangkat ini" : ""}</p><div class="row"><button class="btn" type="button">${ik("ulang", "width:16px;height:16px")}Main lagi</button><a class="btn line" href="#/latihan">Ruang lain</a></div></div>`);
+    $("button", m).onclick = () => { $("#utama").replaceChildren(vEscape(id)); window.scrollTo({ top: 0 }); };
+    $("[data-main]", el).replaceChildren(m);
+  };
+  gembok(); teka(); return el;
+}
+
+/* ---------- Panel kuis di Ruang dosen ---------- */
+function panelKuisDosen() {
+  const el = h(`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Kuis kelompok</h2><button class="btn line sm" type="button" data-segar>${ik("ulang", "width:16px;height:16px")}Segarkan</button></div><p class="mute small">Semua kuis tertutup sampai dibuka di sini. Pilih sel kuis–kelas untuk membuka atau menutup, memilih paket, dan mengatur kelompok. Pembahasan bagi mahasiswa terbuka otomatis setelah kuis ditutup. Bank soal dapat diedit di lembar Bank_Kuis.</p><div data-kisi><p class="mute small"><span class="memproses">Memuat status kuis…</span></p></div></section>`);
+  let d = null, sel = null, otomatis = null;
+  const isi = $("[data-kisi]", el);
+  const st = (no, k) => d.status.find(x => x.no === no && x.kelas === k);
+  const muat = () => api("kuisDosen").then(x => { d = x; gambar(); }).catch(e => isi.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
+  const aksi = async (nama, data, pesan) => { try { d = await api(nama, data); toast(pesan); gambar(); } catch (e) { toast(pesanGalat(e), 5000); } };
+  const gambar = () => {
+    const sel1 = sel && st(sel.no, sel.k);
+    isi.innerHTML = `<div class="tbwrap"><table class="tb kuis-tb"><thead><tr><th>Kuis</th>${["A", "B", "C", "D"].map(k => `<th>Kelas ${kelasLabel(k)}</th>`).join("")}</tr></thead><tbody>${[1, 2, 3, 4, 5].map(no => `<tr><th scope="row"><b>Kuis ${no}</b><br><span class="mute small">Modul ${KUIS_MODUL[no]}</span></th>${["A", "B", "C", "D"].map(k => { const s = st(no, k), sls = s.hasil.filter(x => x.status !== "berjalan"), rata = sls.length ? Math.round(sls.reduce((a, x) => a + x.skor, 0) / sls.length) : null;
+        return `<td><button type="button" class="selk" data-no="${no}" data-k="${k}" aria-pressed="${!!sel && sel.no === no && sel.k === k}"><span class="tag${s.buka ? " hijau" : ""}">${s.buka ? "Dibuka" : "Tertutup"}</span> <span class="small">Paket ${s.paket}</span><br><span class="small mute">${sls.length}/${PD.KELOMPOK[k]} kelompok${rata !== null ? ` · rerata ${rata}` : ""}</span></button></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>
+      ${sel1 ? `<div class="detail-kuis stack"><div class="row" style="justify-content:space-between"><h3>Kuis ${sel1.no} · Kelas ${kelasLabel(sel1.kelas)}</h3><button class="btn ${sel1.buka ? "line" : ""}" type="button" data-buka>${sel1.buka ? "Tutup kuis" : "Buka kuis"}</button></div>
+        <div class="row"><label class="small">Paket <select data-paket ${sel1.hasil.length ? "disabled" : ""}>${["A", "B", "C"].map(p => `<option ${p === sel1.paket ? "selected" : ""}>${p}</option>`).join("")}</select></label><label class="small">Durasi <input type="number" min="3" max="60" value="${sel1.durasi}" data-durasi style="width:72px"> menit</label><button class="btn ghost sm" type="button" data-simpan>Simpan pengaturan</button><a class="btn ghost sm" href="#/kuis/${sel1.no}?paket=${sel1.paket}">Pratinjau paket ${sel1.paket}</a></div>
+        ${(d.bank[sel1.no + sel1.paket] || 0) < 10 ? `<div class="note">Paket ${sel1.paket} baru memiliki ${d.bank[sel1.no + sel1.paket] || 0} soal aktif; butuh 10.</div>` : ""}
+        <div class="tbwrap"><table class="tb"><thead><tr><th>Kelompok</th><th>Status</th><th>Skor</th><th>Waktu</th><th>Aksi</th></tr></thead><tbody>${Array.from({ length: PD.KELOMPOK[sel1.kelas] }, (_, j) => { const n = j + 1, x = sel1.hasil.find(y => y.kelompok === n);
+          return `<tr><td>Kelompok ${n}</td><td>${!x ? '<span class="mute">Belum mulai</span>' : x.status === "berjalan" ? `<span class="tag">Mengerjakan · sisa ${fmtWaktu(x.sisa)}</span>` : x.status === "terlambat" ? '<span class="tag">Terlambat</span>' : '<span class="tag hijau">Selesai</span>'}</td><td class="num">${x && x.skor !== null ? x.skor : "–"}</td><td class="num">${x && x.detik ? fmtWaktu(x.detik) : "–"}</td><td>${x ? `<span class="row" style="gap:6px">${x.status === "berjalan" ? `<button class="btn ghost sm" type="button" data-tambah="${n}">+2 menit</button>` : ""}<button class="btn ghost sm" type="button" data-reset="${n}">Reset</button></span>` : ""}</td></tr>`; }).join("")}</tbody></table></div></div>` : ""}`;
+  };
+  el.addEventListener("click", async e => {
+    if (e.target.closest("[data-segar]")) { muat(); return; }
+    if (!d) return;
+    const c = e.target.closest(".selk"); if (c) { const no = +c.dataset.no, k = c.dataset.k; sel = sel && sel.no === no && sel.k === k ? null : { no, k }; gambar(); return; }
+    if (!sel) return; const s = st(sel.no, sel.k), nama = `Kuis ${sel.no} Kelas ${kelasLabel(sel.k)}`;
+    if (e.target.closest("[data-buka]")) {
+      const ok = s.buka ? await konfirmasi(`Tutup ${nama}?`, "Kelompok yang belum mulai tidak dapat mengerjakan lagi, dan pembahasan per soal langsung terbuka bagi kelompok yang sudah mengirim.", "Tutup kuis")
+        : await konfirmasi(`Buka ${nama}?`, `Ketua kelompok Kelas ${kelasLabel(sel.k)} dapat mulai sekarang dengan paket ${s.paket}, waktu ${s.durasi} menit per kelompok.`, "Buka kuis");
+      if (ok) aksi("aturKuis", { no: sel.no, kelas: sel.k, buka: !s.buka }, s.buka ? "Kuis ditutup." : "Kuis dibuka.");
+    }
+    if (e.target.closest("[data-simpan]")) aksi("aturKuis", { no: sel.no, kelas: sel.k, paket: $("[data-paket]", el).value, durasi: Number($("[data-durasi]", el).value) }, "Pengaturan tersimpan.");
+    const r = e.target.closest("[data-reset]"); if (r && await konfirmasi(`Reset Kelompok ${r.dataset.reset}?`, "Percobaan kelompok ini dibatalkan (tetap tercatat di lembar Nilai_Kuis) dan kelompok dapat mengerjakan ulang.", "Reset")) aksi("resetKuis", { no: sel.no, kelas: sel.k, kelompok: +r.dataset.reset }, "Kelompok direset.");
+    const t = e.target.closest("[data-tambah]"); if (t) aksi("tambahWaktuKuis", { no: sel.no, kelas: sel.k, kelompok: +t.dataset.tambah, menit: 2 }, "Waktu ditambah 2 menit.");
+  });
+  muat(); otomatis = setInterval(() => { if (sel && d && st(sel.no, sel.k).buka && !document.hidden) muat(); }, 20000);
+  el._henti = () => clearInterval(otomatis);
+  return el;
 }
 
 /* ===================== PERJALANANKU (rapor) ===================== */
@@ -966,6 +1241,7 @@ function vAtlas() {
 /* ===================== RUANG DOSEN ===================== */
 function vDosen() {
   const el = h(`<section class="stack-l"><div class="judul-hal" style="margin-bottom:0"><div><h1>Ruang dosen</h1><p class="mute">Siapa yang belum menyelesaikan materi, soal mana yang paling banyak salah, serta pertanyaan anonim dan umpan balik per modul.</p></div><div class="row"><a class="btn ghost sm" href="#/kasus">Kunci pembahasan kasus</a><a class="btn ghost sm" href="#/bst">Rubrik bedside</a></div></div><div data-isi><p class="mute"><span class="memproses">Memuat data kelas…</span></p></div></section>`);
+  const pk = panelKuisDosen(); el.insertBefore(pk, $("[data-isi]", el)); bersihkan = () => pk._henti();
   const soalTeks = (no, id) => { const s = bankSoal(no).find(x => x.id === id); return s ? s.tanya : id; };
   api("dasbor").then(d => {
     let f = "Semua";
