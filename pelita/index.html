@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pelita · belajar mendampingi hingga akhir</title>
+<meta name="description" content="Pelita: ruang belajar keperawatan paliatif dan menjelang ajal, STIKes RS Husada Jakarta.">
+<!-- Lokasi berkas slide pXX.json relatif terhadap halaman ini ("" bila Pelita ada di akar repo, "../" bila di subfolder). -->
+<meta name="akar-slide" content="../">
+<meta property="og:title" content="Pelita: belajar mendampingi hingga akhir">
+<meta property="og:image" content="img/og-pelita.jpg">
+<link rel="icon" href="img/logo-pelita.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="gaya.css?v=1">
+</head>
+<body>
+<a class="skip" href="#utama">Lewati ke isi</a>
+
+<!-- Layar memuat -->
+<div id="muat" class="muat" role="status"><img src="img/logo-pelita.webp" alt="" width="64" height="64"><span>Menyiapkan Pelita…</span></div>
+
+<!-- MASUK -->
+<section id="masuk" hidden>
+  <div class="login-art">
+    <div class="cobrand"><img src="img/logo-stikes.webp" alt="Logo STIKes RS Husada" width="56" height="54"><span class="sep" aria-hidden="true"></span><div class="logo"><img src="img/logo-pelita.webp" alt="" width="36" height="36">Pelita</div><span class="inst">STIKes RS Husada Jakarta<br>Program Studi S1 Keperawatan</span></div>
+    <div class="copy">
+      <h1>Setiap pendampingan dimulai dari kehadiran.</h1>
+      <p>Belajar merawat dengan hati, dari pengkajian sampai jam-jam terakhir pasien.</p>
+    </div>
+    <img class="scene" src="img/il-masuk.webp" width="1600" height="1000" alt="Ilustrasi: perawat menggenggam tangan pasien lansia di kamar rawat saat senja, ditemani anaknya dan cahaya pelita.">
+  </div>
+  <div class="login-side">
+    <div class="login-card card">
+      <img src="img/logo-stikes.webp" alt="" width="64" height="61" class="logo-s">
+      <div><h2>Masuk ke Pelita</h2><p class="mute">Khusus mahasiswa dan dosen yang terdaftar di kelas.</p></div>
+      <div id="gbtn" class="gwrap" aria-live="polite"></div>
+      <p id="masukStatus" class="mute small" aria-live="polite"></p>
+      <p id="masukGalat" class="galat" role="alert" hidden></p>
+      <p class="mute small">Pelita hanya menyimpan nama, NIM, kelas, nilai latihan, dan progres belajar. <a href="#/privasi">Baca penjelasan data</a>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- PENDAFTARAN PERTAMA -->
+<section id="daftar" hidden>
+  <div class="daftar-wrap">
+    <div class="card daftar-card">
+      <div class="cobrand kecil"><img src="img/logo-pelita.webp" alt="" width="40" height="40"><b>Pelita</b></div>
+      <h1>Pendaftaran pertama</h1>
+      <p class="mute">Isi sekali saja. Data ini dipakai di semua nilai Anda dan hanya bisa dilihat oleh Anda dan dosen pengampu.</p>
+      <form id="formDaftar" class="form" novalidate>
+        <div class="field"><label for="dNama">Nama lengkap</label><input id="dNama" autocomplete="name" required minlength="3"></div>
+        <div class="field"><label for="dNim">NIM</label><input id="dNim" inputmode="numeric" aria-describedby="dNimKet" required><p id="dNimKet" class="mute small">Angka saja, 6–15 digit.</p></div>
+        <fieldset class="field"><legend>Kelas</legend><div class="chips" id="dKelas" role="group" aria-label="Pilih kelas"></div></fieldset>
+        <div class="field" id="dKelWrap" hidden><label for="dKel">Kelompok kasus (bedside)</label><select id="dKel" aria-describedby="dKelKet"></select><p id="dKelKet" class="mute small">Sesuai daftar kelompok dari dosen. Bisa diisi nanti di Panggung bedside.</p></div>
+        <div class="field"><label for="dKode">Kode kelas dari dosen</label><input id="dKode" autocomplete="off" required></div>
+        <p id="dGalat" class="galat" role="alert" hidden></p>
+        <div class="row"><button class="btn" type="submit" id="dKirim" disabled>Simpan dan mulai belajar</button><button class="btn ghost" type="button" id="dBatal">Batal</button></div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- KERANGKA APLIKASI -->
+<div class="shell" id="shell" hidden>
+  <aside class="side" id="side" aria-label="Menu utama">
+    <a class="logo" href="#/"><img src="img/logo-pelita.webp" alt="" width="40" height="40"><span>Pelita<small>belajar mendampingi hingga akhir</small></span></a>
+    <div class="inst-row"><img src="img/logo-stikes.webp" alt="Logo STIKes RS Husada" width="30" height="29"><span>STIKes RS Husada<br>S1 Keperawatan</span></div>
+    <nav class="nav" id="nav" aria-label="Navigasi utama"></nav>
+    <div id="promo"></div>
+  </aside>
+  <div class="isi">
+    <header class="top">
+      <button class="menu-btn" type="button" id="menuBtn" aria-label="Buka menu" aria-expanded="false" aria-controls="side"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="search" role="search">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="cari" type="search" placeholder="Cari modul, istilah, atau topik…" aria-label="Cari modul, istilah, atau topik" autocomplete="off" aria-controls="cariHasil" aria-expanded="false">
+        <div class="cari-hasil" id="cariHasil" role="listbox" hidden></div>
+      </div>
+      <div class="me" id="me"></div>
+    </header>
+    <main id="utama" tabindex="-1"></main>
+  </div>
+  <div class="tirai" id="tirai" hidden></div>
+</div>
+
+<dialog id="dlg" class="dlg" aria-labelledby="dlgJudul">
+  <form method="dialog">
+    <h2 id="dlgJudul"></h2>
+    <p id="dlgIsi" class="mute"></p>
+    <div class="row end"><button class="btn ghost" value="batal">Batal</button><button class="btn" value="ya" id="dlgYa">Ya</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="data.js?v=1"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
