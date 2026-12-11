@@ -87,7 +87,8 @@ function tandai(no, bagian) {
   if (!a.includes(bagian)) { S.rapor.progres[k] = [...a, bagian]; S.rapor.terakhir = no; }
   if (!isDosen()) api("progres", { pertemuan: no, bagian }).catch(() => {});
 }
-async function segarkanRapor() { try { S.rapor = await api("rapor"); } catch {} }
+async function segarkanRapor() { try { S.rapor = await api("rapor"); ss.set("kep503:rapor", JSON.stringify(S.rapor)); } catch {} }
+const simpanProfil = () => ss.set("kep503:profil", JSON.stringify({ profil: S.profil, bukaSemua: S.bukaSemua }));
 
 /* ===================== MASUK & SESI ===================== */
 function tampil(id) {
@@ -99,15 +100,20 @@ function masuk(hasil) {
   ss.set("kep503:sesi", hasil.sesi); ss.set("kep503:email", hasil.email);
   S.profil = hasil.profil; S.perluDaftar = !!hasil.perluDaftar; S.bukaSemua = !!hasil.bukaSemua;
   if (S.perluDaftar) { tampilDaftar(); return; }
-  bukaAplikasi();
+  simpanProfil(); bukaAplikasi();
 }
+/* Tampilkan aplikasi segera (rapor dari salinan tab bila ada), lalu segarkan rapor dari server di latar. */
 async function bukaAplikasi() {
-  tampil("shell"); bangunKerangka();
+  tampil("shell");
   if (!/^#\//.test(location.hash) || location.hash === "#/masuk") history.replaceState(null, "", "#/");
-  await segarkanRapor(); bangunKerangka(); rute(); pramuatLatar();
+  try { const c = JSON.parse(ss.get("kep503:rapor") || "null"); if (c) S.rapor = c; } catch {}
+  bangunKerangka(); rute(); pramuatLatar();
+  const sebelum = JSON.stringify(S.rapor);
+  await segarkanRapor();
+  if (JSON.stringify(S.rapor) !== sebelum) { const p = (location.hash.slice(1) || "/").split("?")[0]; if (p === "/" || p === "/modul" || p === "/rapor") rute(); }
 }
 function keluar(pesan) {
-  ss.del("kep503:sesi"); ss.del("kep503:email");
+  ss.del("kep503:sesi"); ss.del("kep503:email"); ss.del("kep503:profil"); ss.del("kep503:rapor");
   S.profil = null; S.perluDaftar = false; S.rapor = { progres: {}, nilai: [], terakhir: null };
   try { window.google && google.accounts.id.disableAutoSelect(); } catch {}
   history.replaceState(null, "", "#/masuk");
@@ -150,7 +156,7 @@ function tampilDaftar() {
   $("#dBatal").onclick = () => keluar();
   $("#formDaftar").onsubmit = async e => {
     e.preventDefault(); const g = $("#dGalat"); g.hidden = true; $("#dKirim").disabled = true; $("#dKirim").innerHTML = '<span class="memproses">Menyimpan…</span>';
-    try { S.profil = await api("daftar", { nama: $("#dNama").value.trim(), nim: $("#dNim").value.trim(), kelas: f.kelas, kodeKelas: $("#dKode").value.trim(), kelompok: f.kelompok }); S.perluDaftar = false; bukaAplikasi(); }
+    try { S.profil = await api("daftar", { nama: $("#dNama").value.trim(), nim: $("#dNim").value.trim(), kelas: f.kelas, kodeKelas: $("#dKode").value.trim(), kelompok: f.kelompok }); S.perluDaftar = false; simpanProfil(); bukaAplikasi(); }
     catch (er) { g.textContent = pesanGalat(er); g.hidden = false; }
     finally { $("#dKirim").textContent = "Simpan dan mulai belajar"; cek(); }
   };
@@ -721,7 +727,7 @@ function formKelompok(sesudah) {
     <div class="row"><button class="btn" type="submit" disabled>Simpan</button><span class="small" aria-live="polite" data-st></span></div></form>`);
   const sel = $("select", f), b = $("button", f); sel.onchange = () => b.disabled = !Number(sel.value);
   f.onsubmit = async e => { e.preventDefault(); b.disabled = true; $("[data-st]", f).innerHTML = '<span class="memproses">Menyimpan…</span>';
-    try { S.profil = await api("kelompok", { kelompok: Number(sel.value) }); toast("Kelompok tersimpan."); sesudah && sesudah(); } catch (er) { $("[data-st]", f).textContent = pesanGalat(er); b.disabled = false; } };
+    try { S.profil = await api("kelompok", { kelompok: Number(sel.value) }); simpanProfil(); toast("Kelompok tersimpan."); sesudah && sesudah(); } catch (er) { $("[data-st]", f).textContent = pesanGalat(er); b.disabled = false; } };
   return f;
 }
 /* Kit BST: kartu kasus, peran, pemicu (dosen), observer & debriefing, rubrik (dosen) */
@@ -999,6 +1005,14 @@ function vKredit() {
 (async function mulai() {
   if (location.hash === "#/privasi" && !ss.get("kep503:sesi")) { tampil("shell"); $("#side").hidden = true; $(".top").hidden = true; $("#utama").replaceChildren(vPrivasi()); return; }
   if (ss.get("kep503:sesi")) {
+    let simpan = null; try { simpan = JSON.parse(ss.get("kep503:profil") || "null"); } catch {}
+    if (simpan && simpan.profil) {
+      // Sesi tab ini sudah pernah diverifikasi: tampilkan langsung, periksa ulang ke server di latar.
+      S.profil = simpan.profil; S.bukaSemua = !!simpan.bukaSemua; bukaAplikasi();
+      api("sesi").then(r => { if (!r || !r.profil) return keluar("Sesi Anda berakhir. Silakan masuk kembali."); const beda = JSON.stringify(r.profil) !== JSON.stringify(S.profil) || !!r.bukaSemua !== S.bukaSemua; S.profil = r.profil; S.bukaSemua = !!r.bukaSemua; simpanProfil(); if (beda) { bangunKerangka(); rute(); } })
+        .catch(e => { if (!/Sesi berakhir/i.test(pesanGalat(e))) return; keluar("Sesi Anda berakhir. Silakan masuk kembali."); });
+      return;
+    }
     try { const r = await api("sesi"); r.sesi = ss.get("kep503:sesi"); masuk(r); return; } catch { ss.del("kep503:sesi"); }
   }
   tampilMasuk();
