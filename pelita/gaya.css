@@ -121,6 +121,7 @@ main{padding:0 clamp(16px,3vw,32px) 56px;outline:none}
 .navp{display:flex;justify-content:space-between;gap:10px;margin:4px 0 10px;font-size:14px;font-weight:600}.navp a{text-decoration:none}
 .steps{position:sticky;top:76px;z-index:6;display:flex;gap:8px;overflow-x:auto;padding:8px 2px 10px;margin:0 -2px 14px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px)}
 .steps .chip{flex:none}
+.steps,.bagian{scrollbar-width:none}.steps::-webkit-scrollbar,.bagian::-webkit-scrollbar{display:none}
 .sec{display:grid;gap:16px}.sec-h{display:flex;align-items:center;gap:12px}.sec-h .no{width:34px;height:34px;border-radius:12px;background:var(--pri);color:var(--on-pri);display:grid;place-items:center;font-weight:800;flex:none}
 dl.capai{display:grid;grid-template-columns:150px 1fr;gap:10px 16px;margin:0}dl.capai dt{font-weight:700}dl.capai dd{margin:0}
 @media(max-width:1080px){.mhead{grid-template-columns:1fr}.mhead .sampul{display:none}}

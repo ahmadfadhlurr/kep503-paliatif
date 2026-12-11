@@ -15,7 +15,9 @@ const CFG = {
   AKAR_SLIDE: (document.querySelector('meta[name="akar-slide"]') || {}).content || "",
 };
 const PD = window.PD;
-const MODEL = { organ: "model/organ/organ.gltf", otot: "model/otot/otot.gltf", perempuan: "model/perempuan/perempuan.gltf" };
+const A = (document.querySelector('meta[name="akar-aset"]') || {}).content || ""; // "" di folder pelita/, "pelita/" di akar repo
+const MODEL = { organ: A + "model/organ/organ.gltf", otot: A + "model/otot/otot.gltf", perempuan: A + "model/perempuan/perempuan.gltf" };
+const BERKAS_MODEL = m => [`${m}.gltf`, `${m}.bin`, "baseColor_1.webp", "metallicRoughness_1.webp", "normal_1.webp"].map(f => `${A}model/${m}/${f}`);
 
 /* ===================== UTILITAS ===================== */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -47,8 +49,8 @@ const IKON = {
   luar: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', hati: '<path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-3 4.5 4.5 0 0 1 8 3c0 6-8 11-8 11z"/>',
 };
 const ik = (n, st = "") => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${st ? ` style="${st}"` : ""}>${IKON[n] || ""}</svg>`;
-const ikonOrgan = n => `<img src="img/ikon-organ-${n}.webp" alt="" width="80" height="80" loading="lazy">`;
-const sampul = no => `img/modul-${pad2(no === 16 ? 8 : no)}.webp`; // UAS memakai sampul modul 8
+const ikonOrgan = n => `<img src="${A}img/ikon-organ-${n}.webp" alt="" width="80" height="80" loading="lazy">`;
+const sampul = no => `${A}img/modul-${pad2(no === 16 ? 8 : no)}.webp`; // UAS memakai sampul modul 8
 const judulP = no => (PD.MODUL[no] || [])[0] || (PD.JADWAL.find(p => p.no === no) || {}).judul || "Modul " + no;
 const toast = (t, ms = 3200) => { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => el.hidden = true, ms); };
 function konfirmasi(judul, isi, ya = "Ya, lanjutkan") {
@@ -102,7 +104,7 @@ function masuk(hasil) {
 async function bukaAplikasi() {
   tampil("shell"); bangunKerangka();
   if (!/^#\//.test(location.hash) || location.hash === "#/masuk") history.replaceState(null, "", "#/");
-  await segarkanRapor(); bangunKerangka(); rute();
+  await segarkanRapor(); bangunKerangka(); rute(); pramuatLatar();
 }
 function keluar(pesan) {
   ss.del("kep503:sesi"); ss.del("kep503:email");
@@ -162,8 +164,8 @@ function bangunKerangka() {
   const menu = [...MENU, ...(isDosen() ? [["/dosen", "Ruang dosen", "dosen"]] : [])];
   $("#nav").innerHTML = menu.map(([r, t, i]) => `<a href="#${r}" data-r="${r}">${ik(i)}${t}</a>`).join("");
   $("#promo").innerHTML = isDosen()
-    ? `<a class="promo" href="#/dosen"><img src="img/il-ruang-dosen.webp" alt="" width="160" height="120"><b style="font-size:14px">Ruang dosen</b><span class="mute small">Kunci pembahasan, jejak pilihan, dan nilai per kelas.</span></a><div class="foot"><a href="#/privasi">Data dan privasi</a><a href="#/kredit">Kredit</a></div>`
-    : `<a class="promo" href="#/rapor"><img src="img/il-ruang-dosen.webp" alt="" width="160" height="120"><b style="font-size:14px">Perjalananku</b><span class="mute small">Lihat nilai pre-test, post-test, dan progres belajarmu.</span></a><div class="foot"><a href="#/privasi">Data dan privasi</a><a href="#/kredit">Kredit</a></div>`;
+    ? `<a class="promo" href="#/dosen"><img src="${A}img/il-ruang-dosen.webp" alt="" width="160" height="120"><b style="font-size:14px">Ruang dosen</b><span class="mute small">Kunci pembahasan, jejak pilihan, dan nilai per kelas.</span></a><div class="foot"><a href="#/privasi">Data dan privasi</a><a href="#/kredit">Kredit</a></div>`
+    : `<a class="promo" href="#/rapor"><img src="${A}img/il-ruang-dosen.webp" alt="" width="160" height="120"><b style="font-size:14px">Perjalananku</b><span class="mute small">Lihat nilai pre-test, post-test, dan progres belajarmu.</span></a><div class="foot"><a href="#/privasi">Data dan privasi</a><a href="#/kredit">Kredit</a></div>`;
   const ini = (p.nama || "?").replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   const ket = isDosen() ? "Dosen pengampu" : `Kelas ${kelasLabel(p.kelas)}${p.kelompok ? " · Kelompok " + p.kelompok : ""}`;
   $("#me").innerHTML = `<span class="ava" aria-hidden="true">${esc(ini)}</span><span class="who">${esc(p.nama || "")}<br><span class="mute small" style="font-weight:500">${esc(ket)}</span></span><button class="chip" type="button" id="btnKeluar" aria-label="Keluar">${ik("keluar", "width:18px;height:18px")}<span class="kt">Keluar</span></button>`;
@@ -209,6 +211,14 @@ function pramuat(url) {
 }
 const koneksiCepat = () => { const c = navigator.connection; return !(c && (c.saveData || /2g|3g/.test(c.effectiveType || ""))); };
 const atlasURL = (hash, embed) => `${CFG.ATLAS}?v=${CFG.ATLAS_V}${embed ? "&embed=1" : ""}#${hash}`;
+function pramuatModel(m) { BERKAS_MODEL(m).forEach(pramuat); }
+const desktopCepat = () => koneksiCepat() && matchMedia("(pointer:fine)").matches;
+/* Setelah masuk: di komputer dengan koneksi cepat, siapkan model tubuh & seluruh paket Atlas di latar agar terbuka tanpa jeda. */
+function pramuatLatar() {
+  if (pramuatLatar.sudah) return; pramuatLatar.sudah = true;
+  const jalan = () => { pramuatModel("otot"); pramuatModel("organ"); if (!desktopCepat()) return; setTimeout(() => pramuatModel("perempuan"), 4000); PD.ATLAS.forEach((a, i) => setTimeout(() => pramuatAtlas(a.hash), 8000 + 2500 * i)); };
+  ("requestIdleCallback" in window) ? requestIdleCallback(jalan, { timeout: 4000 }) : setTimeout(jalan, 2500);
+}
 function pramuatAtlas(hash) {
   const go = () => {
     pramuat(`${CFG.ATLAS}?v=${CFG.ATLAS_V}&embed=1`);
@@ -349,7 +359,7 @@ function vBeranda() {
       <p class="lead">${jmlSelesai ? `${jmlSelesai} dari ${BELAJAR.length} modul sudah selesai. Satu langkah lagi untuk lebih siap hadir di samping pasien dan keluarganya.` : "Mulai dari modul pertama untuk lebih siap hadir di samping pasien dan keluarganya."}</p>
       <div><a class="btn" href="#/p/${kini.no}">${pk ? "Lanjutkan belajar" : "Mulai belajar"} ${ik("panah", "width:18px;height:18px")}</a></div>
      </div>
-     <img src="img/il-beranda.webp" width="1168" height="1200" alt="Ilustrasi: mahasiswa keperawatan belajar dengan tablet di meja yang diterangi pelita.">
+     <img src="${A}img/il-beranda.webp" width="1168" height="1200" alt="Ilustrasi: mahasiswa keperawatan belajar dengan tablet di meja yang diterangi pelita.">
     </div>
     <div>
      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Lanjutkan perjalanan</h2><a href="#/modul" style="font-weight:600;font-size:14px">Lihat semua</a></div>
@@ -360,7 +370,7 @@ function vBeranda() {
      </div>
     </div>
     <div><h2 style="margin-bottom:12px">Asah kepekaan klinis</h2>
-     <div class="skills">${PD.SKILL.map(s => { const n = s[3].reduce((a, no) => a + bankSoal(no).length, 0); return `<a class="skill" href="#/latihan?p=${s[3].join(",")}"><span class="ic" style="background:${s[2]}"><img src="img/skill-${s[1]}.webp" alt="" width="40" height="40"></span><b>${esc(s[0])}</b><span class="mute small">${n} soal latihan ›</span></a>`; }).join("")}</div>
+     <div class="skills">${PD.SKILL.map(s => { const n = s[3].reduce((a, no) => a + bankSoal(no).length, 0); return `<a class="skill" href="#/latihan?p=${s[3].join(",")}"><span class="ic" style="background:${s[2]}"><img src="${A}img/skill-${s[1]}.webp" alt="" width="40" height="40"></span><b>${esc(s[0])}</b><span class="mute small">${n} soal latihan ›</span></a>`; }).join("")}</div>
     </div>
     <div>
      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Jalur belajar</h2><span class="mute small">${jmlSelesai} / ${BELAJAR.length} selesai</span></div>
@@ -650,7 +660,7 @@ function vBST() {
     <div class="body3d">
      <div class="tools" role="group" aria-label="Pilih model tubuh"><button class="chip" type="button" data-model="organ" aria-pressed="true">Tubuh laki-laki</button><button class="chip" type="button" data-model="perempuan" aria-pressed="false">Tubuh perempuan</button></div>
      <model-viewer camera-controls touch-action="pan-y" interaction-prompt="none" shadow-intensity="0.6" exposure="1.05" environment-image="neutral" camera-orbit="0deg 85deg auto" min-camera-orbit="auto auto 0.6m" max-camera-orbit="auto auto 4m" interpolation-decay="120" alt="Model tubuh manusia dengan organ terbuka. Titik bernomor menandai organ kasus simulasi."></model-viewer>
-     <div class="load" data-load>Memuat tubuh 3D… <span data-pct></span></div>
+     <div class="load" data-load><span>Memuat tubuh 3D… <span data-pct></span></span></div>
      <div class="zoom"><button type="button" data-z="in" aria-label="Perbesar">+</button><button type="button" data-z="out" aria-label="Perkecil">−</button><button type="button" data-z="reset" aria-label="Kembali ke tampilan awal">${ik("ulang")}</button></div>
     </div>
     <div class="stack-l" style="gap:18px">
@@ -658,7 +668,7 @@ function vBST() {
      <div class="card stack"><h2>Jadwal aktivitas bedside</h2><div class="jadwal-list" data-jadwal></div></div>
     </div>
    </div>
-   <div><h2 style="margin-bottom:12px">Alur simulasi bedside</h2><div class="flow">${PD.ALUR_BST.map((x, i) => `<div><img src="img/bst-${["1-prebriefing", "2-kartu-kasus", "3-peran", "4-simulasi", "5-keluar-peran", "6-debriefing"][i]}.webp" alt="" width="64" height="64" loading="lazy"><b>${i + 1}</b><span style="font-weight:700">${esc(x.t)}</span><span class="mute">${esc(x.d)}</span></div>`).join("")}</div></div>
+   <div><h2 style="margin-bottom:12px">Alur simulasi bedside</h2><div class="flow">${PD.ALUR_BST.map((x, i) => `<div><img src="${A}img/bst-${["1-prebriefing", "2-kartu-kasus", "3-peran", "4-simulasi", "5-keluar-peran", "6-debriefing"][i]}.webp" alt="" width="64" height="64" loading="lazy"><b>${i + 1}</b><span style="font-weight:700">${esc(x.t)}</span><span class="mute">${esc(x.d)}</span></div>`).join("")}</div></div>
    <div class="note small"><b>Pengaman emosi di setiap sesi.</b> Kasus berisi situasi menjelang ajal, konflik keluarga, dan rahasia pasien. Anda boleh berhenti sejenak dari peran kapan saja. Dukungan emosi: ${esc(CFG.DUKUNGAN)}.</div>
   </section>`);
   const mv = $("model-viewer", el);
@@ -685,7 +695,7 @@ function vBST() {
     counts(); if (lalu) mv.addEventListener("load", () => showReg(lalu), { once: true }); mv.src = MODEL[m];
   }
   mv.addEventListener("load", () => { siap = true; $("[data-load]", el).hidden = true; if (reg) showReg(reg); });
-  mv.addEventListener("error", () => { $("[data-load]", el).hidden = false; $("[data-load]", el).textContent = "Model gagal dimuat. Periksa koneksi lalu muat ulang halaman."; });
+  mv.addEventListener("error", () => { $("[data-load]", el).hidden = false; $("[data-load]", el).innerHTML = "<span>Model gagal dimuat. Periksa koneksi lalu muat ulang halaman.</span>"; });
   mv.addEventListener("progress", e => { $("[data-pct]", el).textContent = Math.round(e.detail.totalProgress * 100) + "%"; });
   mv.addEventListener("click", e => { const b = e.target.closest(".hs"); if (!b) return; const k = b.dataset.reg; if (PD.REG[k].hanya && PD.REG[k].hanya !== model) return setModel(PD.REG[k].hanya, k); showReg(reg === k ? null : k); if (reg === null) resetCam(); });
   el.addEventListener("click", e => {
@@ -700,7 +710,7 @@ function vBST() {
     const kel = $("[data-kel]", el); kel.replaceChildren();
     if (!isDosen() && !S.profil.kelompok) kel.appendChild(formKelompok(() => { el._segar(); bangunKerangka(); }));
     counts(); if (!reg) showReg(null); jadwal();
-    if (!mv.src) setModel(model);
+    if (!mv.src) { setModel(model); setTimeout(() => pramuatModel(model === "organ" ? "perempuan" : "organ"), 1500); }
   };
   return el;
 }
