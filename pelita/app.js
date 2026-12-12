@@ -73,6 +73,28 @@ async function api(action, data = {}) {
   }
   return j.hasil;
 }
+/* Baca cepat: tampilkan data terakhir (sesi ini) segera, lalu segarkan di latar.
+   gambar(data) dipanggil sekali dari simpanan dan sekali lagi hanya bila data server berbeda. */
+const kunciC = (action, data) => "kep503:c:" + action + ":" + JSON.stringify(data || {});
+const ambilC = (action, data) => { try { return JSON.parse(ss.get(kunciC(action, data)) || "null"); } catch { return null; } };
+const simpanC = (action, data, v) => ss.set(kunciC(action, data), JSON.stringify(v));
+const lariC = {};
+function apiSegar(action, data = {}) {
+  const k = kunciC(action, data);
+  if (!lariC[k]) lariC[k] = api(action, data).then(v => { simpanC(action, data, v); return v; }).finally(() => setTimeout(() => delete lariC[k], 0));
+  return lariC[k];
+}
+async function apiCepat(action, data, gambar) {
+  const lama = ambilC(action, data);
+  if (lama !== null) { try { gambar(lama, true); } catch (e) { console.error(e); } }
+  try { const baru = await apiSegar(action, data); if (lama === null || JSON.stringify(lama) !== JSON.stringify(baru)) gambar(baru, false); return baru; }
+  catch (e) { if (lama === null) throw e; return lama; }
+}
+function pramuatData() {
+  const jalan = () => (isDosen() ? [["kuisDosen"], ["dasbor"], ["daftarKasusInteraktif"]] : [["statusKuis"], ["kasusBst"]])
+    .forEach(([a, d]) => { if (ambilC(a, d) === null) apiSegar(a, d).catch(() => {}); });
+  (window.requestIdleCallback || (f => setTimeout(f, 1200)))(jalan, { timeout: 2500 });
+}
 
 /* ===================== STATE ===================== */
 const S = { profil: null, perluDaftar: false, bukaSemua: false, rapor: { progres: {}, nilai: [], terakhir: null } };
@@ -107,13 +129,13 @@ async function bukaAplikasi() {
   tampil("shell");
   if (!/^#\//.test(location.hash) || location.hash === "#/masuk") history.replaceState(null, "", "#/");
   try { const c = JSON.parse(ss.get("kep503:rapor") || "null"); if (c) S.rapor = c; } catch {}
-  bangunKerangka(); rute(); pramuatLatar();
+  bangunKerangka(); rute(); pramuatLatar(); pramuatData();
   const sebelum = JSON.stringify(S.rapor);
   await segarkanRapor();
   if (JSON.stringify(S.rapor) !== sebelum) { const p = (location.hash.slice(1) || "/").split("?")[0]; if (p === "/" || p === "/modul" || p === "/rapor") rute(); }
 }
 function keluar(pesan) {
-  ss.del("kep503:sesi"); ss.del("kep503:email"); ss.del("kep503:profil"); ss.del("kep503:rapor");
+  ss.del("kep503:sesi"); ss.del("kep503:email"); ss.del("kep503:profil"); ss.del("kep503:rapor"); try { Object.keys(sessionStorage).filter(k => k.startsWith("kep503:c:")).forEach(k => sessionStorage.removeItem(k)); } catch {}
   S.profil = null; S.perluDaftar = false; S.rapor = { progres: {}, nilai: [], terakhir: null };
   try { window.google && google.accounts.id.disableAutoSelect(); } catch {}
   history.replaceState(null, "", "#/masuk");
@@ -745,7 +767,7 @@ function vKit(kelas, kelompok) {
     }
   }
   isi.innerHTML = `<p class="mute"><span class="memproses">Memuat kasus kelompok…</span></p>`;
-  api("kasusBst", isDosen() ? { kelas, kelompok } : {}).then(k => {
+  apiCepat("kasusBst", isDosen() ? { kelas, kelompok } : {}, k => {
     isi.replaceChildren(kitKasus(k));
     if (!isDosen()) isi.appendChild(formObserver(S.profil.kelas, S.profil.kelompok));
     isi.appendChild(h(`<section class="card stack small"><h2>Rujukan</h2><ul class="stack" style="gap:6px">${PD.RUJUKAN_BST.map(r => `<li>${esc(r.teks)} <a href="${esc(r.url)}" target="_blank" rel="noopener">DOI</a> · <a href="${esc(r.pdf)}" target="_blank" rel="noopener">teks lengkap</a></li>`).join("")}</ul></section>`));
@@ -872,9 +894,9 @@ function kasusDosen() {
   const info = () => { const c = daf.find(x => x.kelas === sel.kelas && x.kelompok === sel.kelompok), b = $("[data-kunci]", el);
     $("[data-info]", el).innerHTML = c ? `${c.mahasiswa || 0} mahasiswa sudah menelusuri · kunci <b>${c.terbuka ? "terbuka" : "tertutup"}</b>` : "Memuat status…";
     b.disabled = !c || c.tersedia === false; b.textContent = c && c.terbuka ? "Tutup kunci pembahasan" : "Buka kunci pembahasan (setelah simulasi)"; b.className = "btn" + (c && c.terbuka ? " line" : ""); };
-  const muatDaf = () => api("daftarKasusInteraktif").then(d => { daf = d; isiKel(); info(); }).catch(e => $("[data-st]", el).textContent = pesanGalat(e));
+  const muatDaf = () => apiCepat("daftarKasusInteraktif", {}, d => { daf = d; isiKel(); info(); }).catch(e => $("[data-st]", el).textContent = pesanGalat(e));
   const muatKasus = () => { const t = ++minta, box = $("[data-kasus]", el); $("[data-tabel]", el).replaceChildren(); box.innerHTML = '<p class="mute"><span class="memproses">Memuat kasus…</span></p>';
-    api("kasusInteraktif", { ...sel }).then(k => { if (t !== minta) return; box.replaceChildren(kepalaKasus(k), pemutarKasus(k, true)); }).catch(e => { if (t === minta) box.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`; }); };
+    apiCepat("kasusInteraktif", { ...sel }, k => { if (t !== minta) return; box.replaceChildren(kepalaKasus(k), pemutarKasus(k, true)); }).catch(e => { if (t === minta) box.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`; }); };
   $("#kdKelas", el).onchange = e => { sel = { kelas: e.target.value, kelompok: 1 }; isiKel(); info(); muatKasus(); };
   kel.onchange = e => { sel = { ...sel, kelompok: Number(e.target.value) }; info(); muatKasus(); };
   $("[data-kunci]", el).onclick = async () => {
@@ -946,7 +968,7 @@ function vLatihan(pilihAwal) {
   const baris = (no, kanan) => `<div class="kuis-baris"><span class="nomor">${no}</span><span class="grow"><b>Kuis ${no} · ${esc(KUIS_JUDUL[no])}</b><br><span class="mute small">Modul ${KUIS_MODUL[no]} · 10 soal · dikerjakan bersama kelompok</span></span>${kanan}</div>`;
   const muatStatus = () => {
     if (isDosen()) { kotak.innerHTML = [1, 2, 3, 4, 5].map(no => baris(no, `<span class="row" style="gap:6px">${["A", "B", "C"].map(pk => `<a class="btn line sm" href="#/kuis/${no}?paket=${pk}">Paket ${pk}</a>`).join("")}</span>`)).join("") + '<p class="mute small">Pratinjau memuat kunci dan rasional. Mahasiswa hanya melihat soal tanpa kunci.</p>'; return; }
-    api("statusKuis").then(r => {
+    apiCepat("statusKuis", {}, r => {
       kotak.innerHTML = `<p class="mute small">Kelompok ${r.kelompok} · Kelas ${esc(kelasLabel(r.kelas))}. Satu anggota (ketua) mengerjakan untuk seluruh kelompok.</p>` + r.kuis.map(k => baris(k.no,
         k.status === "buka" ? `<a class="btn sm" href="#/kuis/${k.no}">Mulai</a>`
         : k.status === "berjalan" ? `<a class="btn sm" href="#/kuis/${k.no}">Lanjutkan · ${fmtWaktu(k.sisa)}</a>`
@@ -964,20 +986,20 @@ function vLatihan(pilihAwal) {
 /* ---------- Kuis kelompok (dinilai server) ---------- */
 function vKuisKelompok(no, q) {
   const el = h(`<section class="stack-l" style="max-width:860px">${kembaliArena}<div data-isi><p class="mute"><span class="memproses">Memuat kuis…</span></p></div></section>`);
-  const isi = $("[data-isi]", el), judul = `Kuis ${no} · ${KUIS_JUDUL[no]}`;
+  const isi = $("[data-isi]", el), judul = `Kuis ${no} · ${KUIS_JUDUL[no]}`; let sedang = false;
   const galat = e => isi.innerHTML = `<div class="card stack"><h1 style="font-size:26px">${esc(judul)}</h1><div class="note">${esc(pesanGalat(e))}</div><a class="btn line" href="#/latihan" style="width:max-content">Kembali</a></div>`;
   const daftarSoal = (soal, tandai) => `<ol class="kuis-list">${soal.map((s, i) => `<li class="card stack"><p><b>Soal ${i + 1}.</b> ${esc(s.tanya)}</p><div class="stack">${s.opsi.map((o, j) => `<div class="opt ${tandai(s, j)}"><b>${"ABCD"[j]}</b><span>${esc(o)}</span></div>`).join("")}</div>${s.rasional ? `<div class="umpan"><span>${ik("modul", "width:18px;height:18px")}</span><span>${esc(s.rasional)}${s.rujukan ? `<br><span class="mute small">Rujukan: ${esc(s.rujukan)}</span>` : ""}</span></div>` : ""}</li>`).join("")}</ol>`;
 
   if (isDosen()) {
     const paket = (q.get("paket") || "A").toUpperCase();
     isi.innerHTML = `<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Pratinjau dosen · berisi kunci</span><h1>${esc(judul)}</h1><div class="chips" style="margin-top:10px">${["A", "B", "C"].map(p => `<a class="chip" href="#/kuis/${no}?paket=${p}" aria-pressed="${p === paket}">Paket ${p}</a>`).join("")}</div></div></div><div data-soal><p class="mute"><span class="memproses">Memuat soal paket ${paket}…</span></p></div>`;
-    api("pratinjauKuis", { no, paket }).then(r => {
+    apiCepat("pratinjauKuis", { no, paket }, r => {
       $("[data-soal]", isi).innerHTML = r.soal.length ? `<p class="mute small">${r.soal.length} soal aktif di lembar Bank_Kuis. Ubah teks atau kunci langsung di Google Sheets; perubahan berlaku untuk percobaan berikutnya.</p>` + daftarSoal(r.soal.map(s => ({ ...s, rujukan: s.rujukan })), (s, j) => j === s.kunci ? "ok" : "") : '<div class="note">Paket ini belum memiliki soal aktif.</div>';
     }).catch(e => $("[data-soal]", isi).innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
     return el;
   }
   if (q.get("bahas")) {
-    api("pembahasanKuis", { no }).then(r => {
+    apiCepat("pembahasanKuis", { no }, r => {
       isi.innerHTML = `<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Pembahasan kelompok</span><h1>${esc(judul)}</h1><p class="mute">Skor kelompok ${r.skor} (${r.benar} dari ${r.soal.length} benar). Jawaban tepat bergaris hijau; jawaban kelompok yang belum tepat bergaris merah.</p></div></div>` +
         daftarSoal(r.soal, (s, j) => j === s.kunci ? (s.jawab === j ? "ok" : "kunci") : s.jawab === j ? "no" : "");
     }).catch(galat);
@@ -989,11 +1011,12 @@ function vKuisKelompok(no, q) {
       <div class="row"><button class="btn" type="button" data-mulai>Mulai sekarang</button><span class="small" data-st aria-live="polite"></span></div></div>`;
     $("[data-mulai]", isi).onclick = async () => {
       if (!await konfirmasi("Mulai kuis sekarang?", `Waktu ${st.durasi || 10} menit langsung berjalan dan kuis hanya bisa dikerjakan sekali per kelompok.`, "Mulai")) return;
-      $("[data-st]", isi).innerHTML = '<span class="memproses">Menyiapkan soal…</span>';
+      sedang = true; $("[data-st]", isi).innerHTML = '<span class="memproses">Menyiapkan soal…</span>';
       api("mulaiKuis", { no }).then(kerjakan).catch(galat);
     };
   };
   const kerjakan = d => {
+    sedang = true; ss.del(kunciC("statusKuis", {}));
     const kunci = "kep503:kuis:" + d.id;
     let jaw = {}; try { jaw = Object.assign({}, d.jawaban || {}, JSON.parse(ss.get(kunci) || "{}")); } catch {}
     const akhir = Date.now() + d.sisa * 1000; let jalan = null, terkirim = false;
@@ -1014,7 +1037,7 @@ function vKuisKelompok(no, q) {
       terkirim = true; clearInterval(jalan);
       const tb = $("[data-kirim]", isi); tb.disabled = true; $("[data-st]", isi).innerHTML = `<span class="memproses">${otomatis ? "Waktu habis, mengirim…" : "Mengirim…"}</span>`;
       try {
-        const r = await api("kirimKuis", { no, jawaban: jaw }); ss.del(kunci);
+        const r = await api("kirimKuis", { no, jawaban: jaw }); ss.del(kunci); ss.del(kunciC("statusKuis", {}));
         isi.innerHTML = `<div class="card stack" style="text-align:center;align-items:center"><span class="tag hijau">Terkirim</span><p class="skor-besar">${r.skor}</p><p><b>${r.benar} dari ${r.jumlah} soal benar</b></p>${r.terlambat ? '<p class="note">Jawaban diterima setelah batas waktu dan ditandai terlambat untuk dosen.</p>' : ""}<p class="mute">Pembahasan per soal dibuka setelah dosen menutup kuis untuk kelasmu.</p><a class="btn" href="#/latihan">Kembali ke Kuis &amp; game</a></div>`;
       } catch (er) { terkirim = false; tb.disabled = false; $("[data-st]", isi).textContent = pesanGalat(er) + " Tekan kirim lagi."; }
     };
@@ -1022,9 +1045,10 @@ function vKuisKelompok(no, q) {
     tik(); jalan = setInterval(tik, 1000);
     bersihkan = () => clearInterval(jalan);
   };
-  api("statusKuis").then(r => {
+  apiCepat("statusKuis", {}, (r, dariSimpanan) => {
+    if (sedang) return;
     const k = r.kuis.find(x => x.no === no);
-    if (k.status === "berjalan") api("mulaiKuis", { no }).then(kerjakan).catch(galat);
+    if (k.status === "berjalan") { if (dariSimpanan) { isi.innerHTML = '<p class="mute"><span class="memproses">Melanjutkan kuis…</span></p>'; return; } sedang = true; api("mulaiKuis", { no }).then(kerjakan).catch(galat); }
     else if (k.status === "buka") intro({ ...k, kelompok: r.kelompok });
     else if (k.status === "selesai") isi.innerHTML = `<div class="card stack"><h1 style="font-size:26px">${esc(judul)}</h1><p>Kelompok ${r.kelompok} sudah mengerjakan kuis ini dengan skor <b>${k.skor}</b>.</p>${k.pembahasan ? `<a class="btn" href="#/kuis/${no}?bahas=1" style="width:max-content">Lihat pembahasan</a>` : '<p class="mute">Pembahasan dibuka setelah dosen menutup kuis.</p>'}</div>`;
     else isi.innerHTML = `<div class="card stack"><h1 style="font-size:26px">${esc(judul)}</h1><p class="mute">Kuis ini belum dibuka dosen untuk kelasmu. Sambil menunggu, coba latihan acak dan game Modul ${KUIS_MODUL[no]}.</p><a class="btn line" href="#/latihan" style="width:max-content">Kembali</a></div>`;
@@ -1164,8 +1188,8 @@ function panelKuisDosen() {
   let d = null, sel = null, otomatis = null;
   const isi = $("[data-kisi]", el);
   const st = (no, k) => d.status.find(x => x.no === no && x.kelas === k);
-  const muat = () => api("kuisDosen").then(x => { d = x; gambar(); }).catch(e => isi.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
-  const aksi = async (nama, data, pesan) => { try { d = await api(nama, data); toast(pesan); gambar(); } catch (e) { toast(pesanGalat(e), 5000); } };
+  const muat = (paksa) => (paksa ? apiSegar("kuisDosen").then(x => { d = x; gambar(); }) : apiCepat("kuisDosen", {}, x => { d = x; gambar(); })).catch(e => isi.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
+  const aksi = async (nama, data, pesan) => { try { d = await api(nama, data); simpanC("kuisDosen", {}, d); toast(pesan); gambar(); } catch (e) { toast(pesanGalat(e), 5000); } };
   const gambar = () => {
     const sel1 = sel && st(sel.no, sel.k);
     isi.innerHTML = `<div class="tbwrap"><table class="tb kuis-tb"><thead><tr><th>Kuis</th>${["A", "B", "C", "D"].map(k => `<th>Kelas ${kelasLabel(k)}</th>`).join("")}</tr></thead><tbody>${[1, 2, 3, 4, 5].map(no => `<tr><th scope="row"><b>Kuis ${no}</b><br><span class="mute small">Modul ${KUIS_MODUL[no]}</span></th>${["A", "B", "C", "D"].map(k => { const s = st(no, k), sls = s.hasil.filter(x => x.status !== "berjalan"), rata = sls.length ? Math.round(sls.reduce((a, x) => a + x.skor, 0) / sls.length) : null;
@@ -1177,7 +1201,7 @@ function panelKuisDosen() {
           return `<tr><td>Kelompok ${n}</td><td>${!x ? '<span class="mute">Belum mulai</span>' : x.status === "berjalan" ? `<span class="tag">Mengerjakan · sisa ${fmtWaktu(x.sisa)}</span>` : x.status === "terlambat" ? '<span class="tag">Terlambat</span>' : '<span class="tag hijau">Selesai</span>'}</td><td class="num">${x && x.skor !== null ? x.skor : "–"}</td><td class="num">${x && x.detik ? fmtWaktu(x.detik) : "–"}</td><td>${x ? `<span class="row" style="gap:6px">${x.status === "berjalan" ? `<button class="btn ghost sm" type="button" data-tambah="${n}">+2 menit</button>` : ""}<button class="btn ghost sm" type="button" data-reset="${n}">Reset</button></span>` : ""}</td></tr>`; }).join("")}</tbody></table></div></div>` : ""}`;
   };
   el.addEventListener("click", async e => {
-    if (e.target.closest("[data-segar]")) { muat(); return; }
+    if (e.target.closest("[data-segar]")) { muat(true); return; }
     if (!d) return;
     const c = e.target.closest(".selk"); if (c) { const no = +c.dataset.no, k = c.dataset.k; sel = sel && sel.no === no && sel.k === k ? null : { no, k }; gambar(); return; }
     if (!sel) return; const s = st(sel.no, sel.k), nama = `Kuis ${sel.no} Kelas ${kelasLabel(sel.k)}`;
@@ -1190,7 +1214,7 @@ function panelKuisDosen() {
     const r = e.target.closest("[data-reset]"); if (r && await konfirmasi(`Reset Kelompok ${r.dataset.reset}?`, "Percobaan kelompok ini dibatalkan (tetap tercatat di lembar Nilai_Kuis) dan kelompok dapat mengerjakan ulang.", "Reset")) aksi("resetKuis", { no: sel.no, kelas: sel.k, kelompok: +r.dataset.reset }, "Kelompok direset.");
     const t = e.target.closest("[data-tambah]"); if (t) aksi("tambahWaktuKuis", { no: sel.no, kelas: sel.k, kelompok: +t.dataset.tambah, menit: 2 }, "Waktu ditambah 2 menit.");
   });
-  muat(); otomatis = setInterval(() => { if (sel && d && st(sel.no, sel.k).buka && !document.hidden) muat(); }, 20000);
+  muat(); otomatis = setInterval(() => { if (sel && d && st(sel.no, sel.k).buka && !document.hidden) muat(true); }, 20000);
   el._henti = () => clearInterval(otomatis);
   return el;
 }
@@ -1205,7 +1229,7 @@ function vRapor() {
     const g = h(`<div class="card stack"><h2>Pre-test dan post-test</h2></div>`); g.appendChild(grafikPrePost(BELAJAR.map(p => ({ label: "M" + p.no, pre: nilaiP(p.no, "pre"), post: nilaiP(p.no, "post") })))); isi.appendChild(g);
     isi.appendChild(h(`<div class="tbwrap"><table class="tb"><thead><tr><th>Modul</th><th>Bagian selesai</th><th>Pre</th><th>Post</th><th>Kasus</th></tr></thead><tbody>${BELAJAR.map(p => { const m = progresP(p.no); return `<tr><td><a href="#/p/${p.no}">${p.no}. ${esc(judulP(p.no))}</a></td><td>${m.length ? m.map(x => ({ pre: "pre-test", materi: "materi", kasus: "kasus", post: "post-test", refleksi: "refleksi" }[x] || x)).join(", ") : "–"}</td><td class="num">${nilaiP(p.no, "pre") ?? "–"}</td><td class="num">${nilaiP(p.no, "post") ?? "–"}</td><td class="num">${nilaiP(p.no, "kasus") ?? "–"}</td></tr>`; }).join("")}</tbody></table></div>`));
   };
-  segarkanRapor().then(gambar);
+  gambar(); segarkanRapor().then(gambar);
   return el;
 }
 
@@ -1243,8 +1267,8 @@ function vDosen() {
   const el = h(`<section class="stack-l"><div class="judul-hal" style="margin-bottom:0"><div><h1>Ruang dosen</h1><p class="mute">Siapa yang belum menyelesaikan materi, soal mana yang paling banyak salah, serta pertanyaan anonim dan umpan balik per modul.</p></div><div class="row"><a class="btn ghost sm" href="#/kasus">Kunci pembahasan kasus</a><a class="btn ghost sm" href="#/bst">Rubrik bedside</a></div></div><div data-isi><p class="mute"><span class="memproses">Memuat data kelas…</span></p></div></section>`);
   const pk = panelKuisDosen(); el.insertBefore(pk, $("[data-isi]", el)); bersihkan = () => pk._henti();
   const soalTeks = (no, id) => { const s = bankSoal(no).find(x => x.id === id); return s ? s.tanya : id; };
-  api("dasbor").then(d => {
-    let f = "Semua";
+  let f = "Semua";
+  apiCepat("dasbor", {}, d => {
     const isi = $("[data-isi]", el);
     const gambar = () => {
       const mhs = d.mahasiswa.filter(m => f === "Semua" || m.kelas === f);
@@ -1256,7 +1280,7 @@ function vDosen() {
        <section class="card stack"><h2>Pertanyaan anonim</h2>${d.pertanyaan.length ? `<ul class="stack small" style="gap:8px;list-style:none;padding:0">${d.pertanyaan.map(q => `<li style="background:var(--bg);border-radius:12px;padding:10px 12px"><span class="tag hijau">M${q.pertemuan}</span> ${esc(q.teks)} <span class="mute">· ${esc(q.waktu)}</span></li>`).join("")}</ul>` : '<p class="mute small">Belum ada pertanyaan.</p>'}</section></div>
       <section class="card stack" style="margin-top:20px"><h2>Umpan balik per modul</h2>${d.umpanBalik.length ? `<div class="grafik">${d.umpanBalik.sort((a, b) => a.pertemuan - b.pertemuan).map(u => `<div class="baris"><b>M${u.pertemuan}</b><div class="row" style="gap:8px;flex-wrap:nowrap"><div class="b post grow"><i style="width:${(u.rata / 3) * 100}%"></i></div><span class="small num" style="white-space:nowrap">${u.rata} / 3 · ${u.n} respons</span></div></div>`).join("")}</div>` : '<p class="mute small">Belum ada umpan balik.</p>'}</section>`;
     };
-    isi.addEventListener("click", e => { const b = e.target.closest("[data-f]"); if (b) { f = b.dataset.f; gambar(); } });
+    isi.onclick = e => { const b = e.target.closest("[data-f]"); if (b) { f = b.dataset.f; gambar(); } };
     gambar();
   }).catch(e => $("[data-isi]", el).innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
   return el;
