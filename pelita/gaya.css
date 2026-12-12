@@ -251,3 +251,9 @@ dl.data{display:grid;grid-template-columns:190px 1fr;gap:6px 16px;margin:10px 0 
 .detail-kuis{margin-top:16px;padding:16px;border-radius:var(--r);background:var(--bg)}
 @media(prefers-reduced-motion:reduce){.gcard,.gcard:hover{transition:none;transform:none}.goyang{animation:none}}
 @media(max-width:640px){.kuis-top{top:68px}.jam{font-size:19px}}
+/* Akses modul & rekap nilai (Ruang dosen) */
+.akses-tb thead th{vertical-align:top}.akses-tb tbody th{font-weight:600;color:var(--ink);background:var(--card);min-width:220px;border-top:1px solid var(--line)}
+.akses-tb .selk{min-width:96px;text-align:center}.akses-tb .selk[aria-pressed=true]{border-color:var(--pri);background:var(--soft);box-shadow:none}
+.akses-tb .btn.sm{min-height:32px;padding:0 10px;font-size:12px}
+.rekap-tb th,.rekap-tb td{white-space:nowrap;padding:8px 10px}
+.tag.skor{background:var(--pri);color:var(--on-pri)}

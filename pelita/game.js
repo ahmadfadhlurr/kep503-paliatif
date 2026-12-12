@@ -58,7 +58,7 @@ MODUL: {
 14: { jenis: "cocok", judul: "SDKI–SLKI–SIKI", petunjuk: "Pasangkan diagnosis keperawatan dengan luaran dan intervensi utamanya.",
   pasangan: [["Nyeri kronis", "Tingkat Nyeri · Manajemen Nyeri"], ["Distres spiritual", "Status Spiritual · Dukungan Spiritual"], ["Berduka", "Tingkat Berduka · Dukungan Proses Berduka"],
     ["Ansietas", "Tingkat Ansietas · Reduksi Ansietas"], ["Konstipasi", "Eliminasi Fekal · Manajemen Konstipasi"], ["Defisit perawatan diri", "Perawatan Diri · Dukungan Perawatan Diri"]],
-  umpan: "Periksa kembali kode dan data mayor-minor di buku SDKI, SLKI, dan SIKI saat menyusun askep." },
+  umpan: "Periksa kembali rumusan diagnosis serta data mayor-minor di buku SDKI, SLKI, dan SIKI saat menyusun askep." },
 15: { jenis: "cocok", judul: "Terapi komplementer", petunjuk: "Pasangkan terapi dengan indikasi dan kewaspadaannya.",
   pasangan: [["Pijat lembut", "Relaksasi dan nyeri; hindari area tumor, DVT, dan trombosit rendah"], ["Aromaterapi", "Mual dan cemas; encerkan minyak, waspadai iritasi dan alergi"],
     ["Terapi musik", "Nyeri dan cemas; sesuaikan preferensi dan volume"], ["Akupresur P6", "Mual; hindari kulit rusak dan trombositopenia"], ["Herbal oral", "Tanyakan selalu; berisiko interaksi dengan kemoterapi"]],

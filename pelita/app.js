@@ -28,9 +28,7 @@ const ls = { get(k) { try { return localStorage.getItem(k); } catch { return nul
 const kelasLabel = k => k === "D" ? "D.503" : k;
 const pad2 = n => String(n).padStart(2, "0");
 const ROMAWI = Object.fromEntries(PD.JADWAL.map(p => [p.no, p.romawi]));
-const tglPanjang = d => new Date(d + "T00:00:00").toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const tglPendek = d => new Date(d + "T00:00:00").toLocaleDateString("id-ID", { day: "numeric", month: "short" });
-const tanggalKelas = (p, k) => k === "D" ? [p.tanggal.A, p.tanggal.B, p.tanggal.C].sort()[0] : p.tanggal[k || "A"];
+const lencanaModul = no => `<b class="tgl">Modul<br><span style="font-size:17px">${no}</span></b>`;
 const reduksi = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const IKON = {
   beranda: '<path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -99,7 +97,10 @@ function pramuatData() {
 /* ===================== STATE ===================== */
 const S = { profil: null, perluDaftar: false, bukaSemua: false, rapor: { progres: {}, nilai: [], terakhir: null } };
 const isDosen = () => S.profil && S.profil.peran === "dosen";
-const terbuka = p => isDosen() || S.bukaSemua || !S.profil || new Date(tanggalKelas(p, S.profil.kelas) + "T00:00:00") <= new Date();
+/* Modul dibuka/ditutup dosen per kelas (lembar Akses_Modul); tidak memakai tanggal. */
+const aksesSiap = () => Array.isArray(S.rapor.akses);
+const terbuka = p => isDosen() || S.bukaSemua || !S.profil || (aksesSiap() && S.rapor.akses.includes(p.no));
+const labelKunci = () => aksesSiap() ? "Belum dibuka dosen" : "Memeriksa akses…";
 const progresP = no => S.rapor.progres[String(no)] || [];
 const nilaiP = (no, jenis) => { const n = S.rapor.nilai.find(x => x.pertemuan === no && x.jenis === jenis); return n ? n.skor : null; };
 const BELAJAR = PD.JADWAL.filter(p => p.jenis !== "Ujian");
@@ -130,10 +131,23 @@ async function bukaAplikasi() {
   if (!/^#\//.test(location.hash) || location.hash === "#/masuk") history.replaceState(null, "", "#/");
   try { const c = JSON.parse(ss.get("kep503:rapor") || "null"); if (c) S.rapor = c; } catch {}
   bangunKerangka(); rute(); pramuatLatar(); pramuatData();
-  const sebelum = JSON.stringify(S.rapor);
-  await segarkanRapor();
-  if (JSON.stringify(S.rapor) !== sebelum) { const p = (location.hash.slice(1) || "/").split("?")[0]; if (p === "/" || p === "/modul" || p === "/rapor") rute(); }
+  await segarkanAkses();
 }
+/* Ambil rapor + akses modul terbaru; render ulang hanya halaman yang aman (tidak saat kuis/slide berjalan). */
+let sedangCekAkses = false;
+async function segarkanAkses() {
+  if (sedangCekAkses || !S.profil) return; sedangCekAkses = true;
+  try {
+    const lamaA = JSON.stringify(S.rapor.akses), lamaR = JSON.stringify(S.rapor);
+    await segarkanRapor();
+    const p = (location.hash.slice(1) || "/").split("?")[0], aksesBeda = JSON.stringify(S.rapor.akses) !== lamaA;
+    const aman = p === "/" || p === "/modul" || p === "/rapor";
+    if (aksesBeda && (aman || $("#utama [data-terkunci]") || (p === "/latihan" && !$("#utama [data-arena] *")))) rute();
+    else if (JSON.stringify(S.rapor) !== lamaR && aman) rute();
+  } finally { sedangCekAkses = false; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.profil && !isDosen()) segarkanAkses(); });
+setInterval(() => { if (!document.hidden && S.profil && !isDosen() && $("#utama [data-terkunci]")) segarkanAkses(); }, 45000);
 function keluar(pesan) {
   ss.del("kep503:sesi"); ss.del("kep503:email"); ss.del("kep503:profil"); ss.del("kep503:rapor"); try { Object.keys(sessionStorage).filter(k => k.startsWith("kep503:c:")).forEach(k => sessionStorage.removeItem(k)); } catch {}
   S.profil = null; S.perluDaftar = false; S.rapor = { progres: {}, nilai: [], terakhir: null };
@@ -378,14 +392,15 @@ function vBeranda() {
   const p = S.profil, jam = new Date().getHours(), salam = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
   const nama = (p.nama || "").split(/\s+/)[0] || "";
   const kini = modulKini(), pk = persenModul(kini.no), jmlSelesai = BELAJAR.filter(x => selesai(x.no)).length;
-  const hariIni = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
-  const mendatang = PD.JADWAL.filter(x => new Date(tanggalKelas(x, isDosen() ? "A" : p.kelas) + "T23:59:59") >= new Date()).slice(0, 3);
+  const sapa = isDosen() ? "Ruang belajar dosen" : `Kelas ${kelasLabel(p.kelas)}${p.kelompok ? " · Kelompok " + p.kelompok : ""}`;
+  const terbukaList = BELAJAR.filter(x => terbuka(x)), modulBuka = [...terbukaList.filter(x => !selesai(x.no)), ...terbukaList.filter(x => selesai(x.no))].slice(0, 3);
+  const preKini = isDosen() ? null : nilaiP(kini.no, "pre"), postKini = isDosen() ? null : nilaiP(kini.no, "post");
   const kasusSaya = !isDosen() && p.kelompok ? PD.KASUS.find(k => k[0] === p.kelas && k[1] === p.kelompok) : null;
   const el = h(`<section class="home">
    <div class="stack-l">
     <div class="hero">
      <div class="txt">
-      <p style="font-weight:700">${esc(hariIni)}</p>
+      <p style="font-weight:700">${esc(sapa)}</p>
       <h1>Selamat ${salam}, <span>${esc(nama)}.</span></h1>
       <p class="lead">${jmlSelesai ? `${jmlSelesai} dari ${BELAJAR.length} modul sudah selesai. Satu langkah lagi untuk lebih siap hadir di samping pasien dan keluarganya.` : "Mulai dari modul pertama untuk lebih siap hadir di samping pasien dan keluarganya."}</p>
       <div><a class="btn" href="#/p/${kini.no}">${pk ? "Lanjutkan belajar" : "Mulai belajar"} ${ik("panah", "width:18px;height:18px")}</a></div>
@@ -396,7 +411,7 @@ function vBeranda() {
      <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>Lanjutkan perjalanan</h2><a href="#/modul" style="font-weight:600;font-size:14px">Lihat semua</a></div>
      <div class="card cont">
       <img src="${sampul(kini.no)}" alt="" width="150" height="100">
-      <div class="stack" style="gap:8px"><span class="tag">Modul ${kini.no} · Pertemuan ${kini.romawi}</span><h3 style="font-size:18px">${esc(judulP(kini.no))}</h3><div class="row" style="gap:12px"><div class="bar grow" role="progressbar" aria-valuenow="${pk}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres modul"><i style="width:${pk}%"></i></div><b style="font-size:14px">${pk}%</b></div></div>
+      <div class="stack" style="gap:8px"><span class="row" style="gap:6px"><span class="tag">Modul ${kini.no} · Pertemuan ${kini.romawi}</span>${preKini != null ? `<span class="tag hijau">Pre-test ${preKini}</span>` : ""}${postKini != null ? `<span class="tag hijau">Post-test ${postKini}</span>` : ""}</span><h3 style="font-size:18px">${esc(judulP(kini.no))}</h3><div class="row" style="gap:12px"><div class="bar grow" role="progressbar" aria-valuenow="${pk}" aria-valuemin="0" aria-valuemax="100" aria-label="Progres modul"><i style="width:${pk}%"></i></div><b style="font-size:14px">${pk}%</b></div></div>
       <a class="btn" href="#/p/${kini.no}">${ik("main", "width:18px;height:18px")}${pk ? "Lanjut" : "Mulai"}</a>
      </div>
     </div>
@@ -411,8 +426,11 @@ function vBeranda() {
    <div class="stack-l" style="gap:20px">
     <div class="card"><h2>Progres semester</h2>
      <div class="ring" style="--p:${jmlSelesai / BELAJAR.length}"><div><span><b style="font-size:28px">${jmlSelesai}</b><span class="mute"> / ${BELAJAR.length}</span><br><span class="mute small">modul selesai</span></span></div></div>
-     <h3 style="margin-top:6px">Jadwal berikutnya${isDosen() ? "" : " · Kelas " + esc(kelasLabel(p.kelas))}</h3>
-     <div class="jadwal-list">${mendatang.length ? mendatang.map(x => { const t = tanggalKelas(x, isDosen() ? "A" : p.kelas); return `<a href="#/p/${x.no}"><b class="tgl">${esc(tglPendek(t)).replace(" ", "<br>")}</b><span><b style="font-size:14px">${esc(judulP(x.no))}</b><br><span class="mute small">${x.jenis === "Ujian" ? "Ujian di kelas" : "Modul " + x.no + " · " + esc(x.jenis)}</span></span></a>`; }).join("") : `<div>Semua pertemuan semester ini sudah berlalu.</div>`}</div>
+     <h3 style="margin-top:6px">${isDosen() ? "Akses modul" : "Modul yang dibuka dosen"}</h3>
+     <div class="jadwal-list">${isDosen() ? `<a href="#/dosen"><b class="tgl">Kelas<br><span style="font-size:14px">A–D</span></b><span><b style="font-size:14px">Buka atau tutup modul per kelas</b><br><span class="mute small">Diatur di Ruang dosen, tanpa patokan tanggal</span></span></a>`
+      : !aksesSiap() ? `<div class="mute small"><span class="memproses">Memeriksa akses modul…</span></div>`
+      : modulBuka.length ? modulBuka.map(x => `<a href="#/p/${x.no}">${lencanaModul(x.no)}<span><b style="font-size:14px">${esc(judulP(x.no))}</b><br><span class="mute small">${selesai(x.no) ? "Selesai · boleh diulang" : persenModul(x.no) ? "Sedang dikerjakan · " + persenModul(x.no) + "%" : "Siap dipelajari"}</span></span></a>`).join("")
+      : `<div class="mute small">Belum ada modul yang dibuka. Modul akan terbuka saat dosen membukanya di kelas.</div>`}</div>
     </div>
     ${isDosen() ? `<a class="card stack" href="#/dosen" style="text-decoration:none;color:inherit"><div class="row" style="justify-content:space-between"><h2>Ruang dosen</h2><span class="tag hijau">4 kelas</span></div><p class="mute small">Pantau progres mahasiswa, soal yang paling sering salah, pertanyaan anonim, dan buka kunci pembahasan kasus.</p><span class="btn ghost">Buka ruang dosen</span></a>`
       : `<div class="card stack kelompok-card">${kasusSaya ? `<div class="row" style="justify-content:space-between"><h2>Kelompok ${p.kelompok}</h2><span class="tag">${esc(PD.REG[kasusSaya[3]].nama)}</span></div>
@@ -434,14 +452,14 @@ function kartuModul(x, kini) {
   const buka = terbuka(x), pk = x.jenis === "Ujian" ? null : persenModul(x.no);
   return `<a class="mod${buka ? "" : " kunci"}" href="#/p/${x.no}" aria-current="${!!(kini && kini.no === x.no)}"${buka ? "" : ` aria-label="${esc(judulP(x.no))}, belum dibuka"`}>
    <span class="th"><img src="${sampul(x.no)}" alt="" width="76" height="52" loading="lazy"><span class="n">${x.no}</span></span>
-   <span class="meta"><b>${esc(judulP(x.no))}</b>${buka ? (pk == null ? `<span class="mute small">Ujian di kelas</span>` : `<span class="bar"><i style="width:${pk}%"></i></span>`) : `<span class="mute small">${ik("kunci", "width:14px;height:14px;vertical-align:-2px")} Dibuka ${esc(tglPendek(tanggalKelas(x, S.profil.kelas)))}</span>`}</span></a>`;
+   <span class="meta"><b>${esc(judulP(x.no))}</b>${buka ? (pk == null ? `<span class="mute small">Ujian di kelas</span>` : `<span class="bar"><i style="width:${pk}%"></i></span>`) : `<span class="mute small">${ik("kunci", "width:14px;height:14px;vertical-align:-2px")} ${labelKunci()}</span>`}</span></a>`;
 }
 
 /* ===================== JALUR BELAJAR ===================== */
 function vJalur() {
   const kini = modulKini();
   const el = h(`<section class="stack-l">
-   <div class="judul-hal"><div><h1>Jalur belajar</h1><p class="mute">Setiap modul memakai urutan yang sama: capaian, pre-test, materi bertahap dengan cek pemahaman, kasus, post-test dan refleksi, lalu rujukan. Modul dibuka sesuai jadwal kelas${isDosen() ? "" : " " + esc(kelasLabel(S.profil.kelas))}.</p></div></div>
+   <div class="judul-hal"><div><h1>Jalur belajar</h1><p class="mute">Setiap modul memakai urutan yang sama: capaian, pre-test, materi bertahap dengan cek pemahaman, kasus, post-test dan refleksi, lalu rujukan. ${isDosen() ? "Modul dibuka dan ditutup per kelas di Ruang dosen." : "Modul dibuka oleh dosen sesuai jalannya perkuliahan."}</p></div></div>
    <div class="mods">${PD.JADWAL.map(x => kartuModul(x, kini)).join("")}</div>
    <div><h2 style="margin-bottom:10px">Komponen penilaian</h2><div class="tbwrap"><table class="tb"><thead><tr><th>Komponen</th><th>Bobot</th><th>Keterangan</th></tr></thead><tbody>${PD.BOBOT.map(b => `<tr><td><b>${esc(b.komponen)}</b></td><td class="num">${b.bobot}%</td><td class="mute">${esc(b.ket)}</td></tr>`).join("")}</tbody></table></div>
    <p class="mute small" style="margin-top:8px">Nilai latihan di Pelita (pre-test, post-test, kasus) adalah bukti keaktifan. UTS dan UAS tetap dilaksanakan di kelas.</p></div>
@@ -464,13 +482,17 @@ function vPertemuan(no, bagAwal) {
   const d = PD.DECK[no], c = no === 1 ? PD.P1 : null;
   const pre = d && d.preTest.length ? d.preTest : c ? c.preTest : [], post = d && d.postTest.length ? d.postTest : c ? c.postTest : [], refl = d && d.refleksi.length ? d.refleksi : c ? c.refleksi : [];
   const sebelum = PD.JADWAL.find(x => x.no === no - 1), sesudah = PD.JADWAL.find(x => x.no === no + 1);
-  const tgl = isDosen() ? `Kelas A ${tglPendek(p.tanggal.A)} · B ${tglPendek(p.tanggal.B)} · C ${tglPendek(p.tanggal.C)}` : tglPanjang(tanggalKelas(p, S.profil.kelas));
+  const infoWaktu = [durasiTeks(d, c), d ? `${d.jumlah} slide` : ""].filter(Boolean).join(" · ");
+  const skorPre = isDosen() ? null : nilaiP(no, "pre"), skorPost = isDosen() ? null : nilaiP(no, "post");
   const navp = `<nav class="navp" aria-label="Modul sebelum dan sesudah">${sebelum ? `<a href="#/p/${sebelum.no}">${ik("kiri", "width:16px;height:16px;vertical-align:-3px")} Modul ${sebelum.no}</a>` : "<span></span>"}${sesudah ? `<a href="#/p/${sesudah.no}">Modul ${sesudah.no} ${ik("panah", "width:16px;height:16px;vertical-align:-3px")}</a>` : "<span></span>"}</nav>`;
-  const durasi = d ? `± ${5 * Math.round(1.5 * d.jumlah / 5)} menit` : c ? c.waktuBelajar : "";
-  const head = `${navp}<div class="mhead"><div class="stack" style="gap:8px"><div class="row" style="gap:6px"><span class="tag">Modul ${no} · Pertemuan ${p.romawi}</span><span class="tag hijau">${esc(p.jenis)}</span>${(p.penilaian || []).map(x => `<span class="tag hijau">${esc(x)}</span>`).join("")}</div>
-    <h1>${esc(judulP(no))}</h1><p class="mute" style="max-width:62ch">${esc(PD.DESK[no] || "")}</p><p class="small mute">${ik("jam", "width:15px;height:15px;vertical-align:-3px")} ${esc(tgl)}${durasi ? " · " + esc(durasi) : ""}${d ? ` · ${d.jumlah} slide` : ""}</p></div>
+  const head = `${navp}<div class="mhead"><div class="stack" style="gap:8px"><div class="row" style="gap:6px"><span class="tag">Modul ${no} · Pertemuan ${p.romawi}</span><span class="tag hijau">${esc(p.jenis)}</span>${(p.penilaian || []).map(x => `<span class="tag hijau">${esc(x)}</span>`).join("")}${skorPre != null ? `<span class="tag skor">Pre-test Anda: <b>${skorPre}</b></span>` : ""}${skorPost != null ? `<span class="tag skor">Post-test Anda: <b>${skorPost}</b></span>` : ""}</div>
+    <h1>${esc(judulP(no))}</h1><p class="mute" style="max-width:62ch">${esc(PD.DESK[no] || "")}</p>${infoWaktu ? `<p class="small mute">${ik("jam", "width:15px;height:15px;vertical-align:-3px")} ${esc(infoWaktu)}</p>` : ""}</div>
     <img class="sampul" src="${sampul(no)}" alt="" width="280" height="190"></div>`;
-  if (!terbuka(p)) return h(`<section>${head}<div class="note"><b>${ik("kunci", "width:18px;height:18px;vertical-align:-3px")} Modul ini belum dibuka.</b> Modul dibuka pada ${esc(tglPanjang(tanggalKelas(p, S.profil.kelas)))} sesuai jadwal Kelas ${esc(kelasLabel(S.profil.kelas))}.</div></section>`);
+  if (!terbuka(p)) {
+    const k = h(`<section data-terkunci>${head}<div class="note stack" style="gap:10px"><p><b>${ik("kunci", "width:18px;height:18px;vertical-align:-3px")} ${aksesSiap() ? "Modul ini belum dibuka." : "Memeriksa akses modul…"}</b> Dosen membuka modul ini untuk Kelas ${esc(kelasLabel(S.profil.kelas))} saat pertemuan berlangsung. Halaman ini memeriksa ulang secara otomatis.</p><button class="btn ghost sm" type="button" style="width:max-content" data-cek>${ik("ulang", "width:16px;height:16px")}Periksa sekarang</button></div></section>`);
+    $("[data-cek]", k).onclick = async e => { e.currentTarget.disabled = true; await segarkanAkses(); if (k.isConnected) { e.currentTarget.disabled = false; toast(terbuka(p) ? "Modul sudah dibuka." : "Modul belum dibuka dosen."); if (terbuka(p)) rute(); } };
+    return k;
+  }
   if (p.jenis === "Ujian") {
     const dari = no === 8 ? BELAJAR.filter(x => x.no < 8) : BELAJAR.filter(x => x.no > 8);
     return h(`<section class="stack-l">${head}<div class="card stack"><p>${esc(p.kemampuan)}. Ujian dilaksanakan di kelas. Gunakan Kuis & game untuk mengulang soal dari modul berikut.</p>
@@ -537,13 +559,15 @@ function blokNilai(no, soal, jenis, sesudah) {
   const tampilSkor = () => {
     const s = nilaiP(no, jenis);
     if (s == null) return mulai();
-    wrap.innerHTML = `<div class="note hijau row" style="justify-content:space-between"><span>Nilai ${jenis === "pre" ? "pre-test" : "post-test"} tersimpan: <b class="num" style="font-size:20px">${s}</b></span></div>`;
+    const benar = Math.round(s * soal.length / 100);
+    wrap.innerHTML = `<div class="note hijau row" style="justify-content:space-between"><span>Skor ${jenis === "pre" ? "pre-test" : "post-test"} Anda: <b class="num" style="font-size:22px">${s}</b> <span class="mute small">(${benar} dari ${soal.length} soal benar · nilai pertama yang tercatat)</span></span></div>`;
     const b = h(`<button class="btn ghost sm" type="button">${ik("ulang", "width:16px;height:16px")}Kerjakan ulang (latihan)</button>`); b.onclick = mulai; $(".note", wrap).appendChild(b);
   };
   const mulai = () => {
     wrap.replaceChildren(kuis(jenis === "pre" ? "Pre-test" : "Post-test", soal, async (skor, detail) => {
       const pertama = nilaiP(no, jenis) == null;
-      wrap.innerHTML = `<div class="note hijau"><b>Skor Anda: ${skor}</b>${pertama ? " · tersimpan sebagai bukti keaktifan." : " · latihan ulang (nilai pertama tetap dipakai)."} <span class="memproses" data-simpan>Menyimpan…</span></div>`;
+      const benar = Math.round(skor * soal.length / 100);
+      wrap.innerHTML = `<div class="note hijau"><b>Skor ${jenis === "pre" ? "pre-test" : "post-test"} Anda: ${skor}</b> (${benar} dari ${soal.length} benar)${pertama ? " · tersimpan sebagai bukti keaktifan." : " · latihan ulang (nilai pertama tetap dipakai)."} <span class="memproses" data-simpan>Menyimpan…</span></div>`;
       if (pertama) S.rapor.nilai.push({ pertemuan: no, jenis, skor, maks: 100 });
       tandai(no, jenis);
       if (!isDosen()) { try { await api("nilai", { pertemuan: no, jenis, skor, maks: 100, detail }); } catch (e) { toast("Nilai belum terkirim: " + pesanGalat(e)); } }
@@ -696,7 +720,7 @@ function vBST() {
     </div>
     <div class="stack-l" style="gap:18px">
      <div class="card stack"><div class="row" style="justify-content:space-between"><h2 data-rt>Pilih organ pada tubuh</h2><span class="tag" data-rc></span></div><p class="mute small" data-rd></p><div class="stack" data-cases></div></div>
-     <div class="card stack"><h2>Jadwal aktivitas bedside</h2><div class="jadwal-list" data-jadwal></div></div>
+     <div class="card stack"><h2>Aktivitas bedside per modul</h2><div class="jadwal-list" data-jadwal></div></div>
     </div>
    </div>
    <div><h2 style="margin-bottom:12px">Alur simulasi bedside</h2><div class="flow">${PD.ALUR_BST.map((x, i) => `<div><img src="${A}img/bst-${["1-prebriefing", "2-kartu-kasus", "3-peran", "4-simulasi", "5-keluar-peran", "6-debriefing"][i]}.webp" alt="" width="64" height="64" loading="lazy"><b>${i + 1}</b><span style="font-weight:700">${esc(x.t)}</span><span class="mute">${esc(x.d)}</span></div>`).join("")}</div></div>
@@ -735,7 +759,7 @@ function vBST() {
     const k = e.target.closest("[data-k]"); if (k) { kelas = k.dataset.k; $$("[data-k]", el).forEach(x => x.setAttribute("aria-pressed", x === k)); counts(); showReg(null); resetCam(); jadwal(); }
   });
   const jadwal = () => { const kk = kelas === "D" ? "D" : kelas; const a = PD.JADWAL.filter(x => x.bst);
-    $("[data-jadwal]", el).innerHTML = a.map(x => { const t = tanggalKelas(x, kk); return `<a href="#/p/${x.no}"><b class="tgl">${esc(tglPendek(t)).replace(" ", "<br>")}</b><span><b style="font-size:14px">${esc(x.bst)}</b><br><span class="mute small">Modul ${x.no} · ${esc(judulP(x.no))}</span></span></a>`; }).join(""); };
+    $("[data-jadwal]", el).innerHTML = a.map(x => { return `<a href="#/p/${x.no}">${lencanaModul(x.no)}<span><b style="font-size:14px">${esc(x.bst)}</b><br><span class="mute small">Modul ${x.no} · ${esc(judulP(x.no))}</span></span></a>`; }).join(""); };
   el._segar = () => {
     $("[data-kelas]", el).innerHTML = isDosen() ? ["A", "B", "C", "D"].map(k => `<button class="chip" type="button" data-k="${k}" aria-pressed="${k === kelas}">Kelas ${kelasLabel(k)}</button>`).join("") : "";
     const kel = $("[data-kel]", el); kel.replaceChildren();
@@ -934,7 +958,7 @@ function vLatihan(pilihAwal) {
   if (!pilih.size) pilih = new Set(bisa.map(p => p.no));
   const kartuGame = Object.keys(G.MODUL).map(Number).map(no => {
     const g = G.MODUL[no], p = PD.JADWAL.find(x => x.no === no), buka = terbuka(p);
-    return `<a class="gcard${buka ? "" : " kunci"}" href="${buka ? `#/game/${no}` : "#/latihan"}" ${buka ? "" : 'aria-disabled="true" data-kunci'} style="--c:${no % 3 === 0 ? "var(--acc)" : no % 3 === 1 ? "var(--pri)" : "#5B7FA6"}"><span class="mute small">Modul ${no} · ${JENIS_GAME[g.jenis]}</span><b>${esc(g.judul)}</b><span class="small ${buka ? "" : "mute"}">${buka ? "Main ›" : "Terbuka " + esc(tglPendek(tanggalKelas(p, isDosen() ? "A" : S.profil.kelas)))}</span></a>`;
+    return `<a class="gcard${buka ? "" : " kunci"}" href="${buka ? `#/game/${no}` : "#/latihan"}" ${buka ? "" : 'aria-disabled="true" data-kunci'} style="--c:${no % 3 === 0 ? "var(--acc)" : no % 3 === 1 ? "var(--pri)" : "#5B7FA6"}"><span class="mute small">Modul ${no} · ${JENIS_GAME[g.jenis]}</span><b>${esc(g.judul)}</b><span class="small ${buka ? "" : "mute"}">${buka ? "Main ›" : "Terbuka bersama Modul " + no}</span></a>`;
   }).join("");
   const rek = rekorEscape();
   const kartuEscape = G.ESCAPE.map(r => { const b = escapeTerbuka(r), rk = rek[r.id];
@@ -946,10 +970,10 @@ function vLatihan(pilihAwal) {
     <div class="card stack"><h2>Latihan acak</h2><div class="chips" data-pil>${bisa.map(p => `<button type="button" class="chip" data-no="${p.no}" aria-pressed="${pilih.has(p.no)}">${p.no}. ${esc(judulP(p.no))}</button>`).join("")}</div>
      <div class="row"><button class="btn" type="button" data-mulai>Mulai 10 soal acak</button><button class="btn line sm" type="button" data-semua>Pilih semua</button><span class="mute small" data-jml></span></div></div>
     <div data-arena></div>
-    <div class="card stack"><h2>Jadwal kuis di kelas</h2><div class="jadwal-list">${PD.JADWAL.filter(x => x.kuisRps).map(x => `<a href="#/p/${x.no}"><b class="tgl">${esc(tglPendek(tanggalKelas(x, isDosen() ? "A" : S.profil.kelas))).replace(" ", "<br>")}</b><span><b style="font-size:14px">${esc(x.kuisRps)}</b><br><span class="mute small">Modul ${x.no} · ${esc(judulP(x.no))}</span></span></a>`).join("")}</div></div></section>`);
+    <div class="card stack"><h2>Kuis di kelas menurut RPS</h2><div class="jadwal-list">${PD.JADWAL.filter(x => x.kuisRps).map(x => `<a href="#/p/${x.no}">${lencanaModul(x.no)}<span><b style="font-size:14px">${esc(x.kuisRps)}</b><br><span class="mute small">Modul ${x.no} · ${esc(judulP(x.no))}</span></span></a>`).join("")}</div></div></section>`);
   const jml = () => { const n = [...pilih].reduce((a, no) => a + bankSoal(no).length, 0); $("[data-jml]", el).textContent = `${n} soal tersedia dari ${pilih.size} modul`; $("[data-mulai]", el).disabled = !n; };
   el.addEventListener("click", e => {
-    if (e.target.closest("[data-kunci]")) { e.preventDefault(); toast("Belum terbuka. Selesaikan modul terkait lebih dulu."); return; }
+    if (e.target.closest("[data-kunci]")) { e.preventDefault(); toast("Belum terbuka. Game terbuka bersama modulnya; escape room terbuka setelah post-test modul terkait."); return; }
     const c = e.target.closest("[data-no]"); if (c) { const n = Number(c.dataset.no); pilih.has(n) ? pilih.delete(n) : pilih.add(n); c.setAttribute("aria-pressed", pilih.has(n)); jml(); }
     if (e.target.closest("[data-semua]")) { pilih = new Set(bisa.map(p => p.no)); $$("[data-no]", el).forEach(x => x.setAttribute("aria-pressed", "true")); jml(); }
     if (e.target.closest("[data-mulai]")) {
@@ -1060,7 +1084,7 @@ function vKuisKelompok(no, q) {
 function vGame(no) {
   const g = G.MODUL[no], p = PD.JADWAL.find(x => x.no === no);
   if (!g || !p) return h(`<section class="stack-l">${kembaliArena}<div class="note">Game tidak ditemukan.</div></section>`);
-  if (!terbuka(p)) return h(`<section class="stack-l">${kembaliArena}<div class="card stack"><h1 style="font-size:26px">${esc(g.judul)}</h1><p class="mute">Game ini terbuka bersama Modul ${no} pada ${esc(tglPanjang(tanggalKelas(p, S.profil.kelas)))}.</p></div></section>`);
+  if (!terbuka(p)) return h(`<section class="stack-l">${kembaliArena}<div class="card stack"><h1 style="font-size:26px">${esc(g.judul)}</h1><p class="mute">Game ini terbuka bersama Modul ${no}, setelah dosen membuka modul tersebut untuk kelas Anda.</p></div></section>`);
   const el = h(`<section class="stack-l" style="max-width:920px">${kembaliArena}<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Modul ${no} · ${JENIS_GAME[g.jenis]}</span><h1>${esc(g.judul)}</h1><p class="mute">${esc(g.petunjuk)}</p></div><a class="btn ghost sm" href="#/p/${no}">Buka materi modul</a></div><div data-main></div></section>`);
   const main = $("[data-main]", el);
   const mulai = () => main.replaceChildren((g.jenis === "kelompok" ? gameKelompok : g.jenis === "urut" ? gameUrut : gameCocok)(g, mulai));
@@ -1183,6 +1207,59 @@ function vEscape(id) {
 }
 
 /* ---------- Panel kuis di Ruang dosen ---------- */
+const durasiTeks = (d, c) => d ? `± ${5 * Math.round(1.5 * d.jumlah / 5)} menit` : c ? c.waktuBelajar : "";
+/* Akses modul per kelas: tanpa tanggal, sepenuhnya dikendalikan dosen. */
+function panelAksesDosen() {
+  const el = h(`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Akses modul</h2><button class="btn line sm" type="button" data-segar>${ik("ulang", "width:16px;height:16px")}Segarkan</button></div><p class="mute small">Semua modul tertutup bagi mahasiswa sampai dibuka di sini. Ketuk sel untuk membuka atau menutup satu modul pada satu kelas. Mahasiswa yang sedang membuka halaman akan melihat perubahan dalam ±1 menit atau saat memuat ulang.</p><div data-akses><p class="mute small"><span class="memproses">Memuat akses modul…</span></p></div></section>`);
+  const isi = $("[data-akses]", el), K = ["A", "B", "C", "D"]; let d = null, sibuk = false;
+  const gambar = () => {
+    const n = k => (d[k] || []).length;
+    isi.innerHTML = `<div class="tbwrap"><table class="tb kuis-tb akses-tb"><thead><tr><th>Modul</th>${K.map(k => `<th>Kelas ${kelasLabel(k)}<br><span class="mute small" style="font-weight:500">${n(k)} terbuka</span><br><span class="row" style="gap:4px;margin-top:4px;flex-wrap:nowrap"><button class="btn ghost sm" type="button" data-semua="${k}" data-arah="buka">Buka semua</button><button class="btn ghost sm" type="button" data-semua="${k}" data-arah="tutup">Tutup</button></span></th>`).join("")}</tr></thead><tbody>${PD.JADWAL.map(x => `<tr><th scope="row"><b>${x.no}.</b> ${esc(judulP(x.no))}${x.jenis === "Ujian" ? ' <span class="tag">Ujian</span>' : ""}</th>${K.map(k => { const b = (d[k] || []).includes(x.no); return `<td><button type="button" class="selk" data-p="${x.no}" data-k="${k}" aria-pressed="${b}" aria-label="Modul ${x.no} Kelas ${kelasLabel(k)}: ${b ? "dibuka" : "tertutup"}"><span class="tag${b ? " hijau" : ""}">${b ? "Dibuka" : "Tertutup"}</span></button></td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+  };
+  const muat = paksa => (paksa ? apiSegar("aksesModul").then(x => { d = x; gambar(); }) : apiCepat("aksesModul", {}, x => { d = x; gambar(); })).catch(e => isi.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
+  const atur = async (data, pesan) => { if (sibuk) return; sibuk = true; isi.style.opacity = ".6"; try { d = await api("aturAkses", data); simpanC("aksesModul", {}, d); toast(pesan); gambar(); } catch (e) { toast(pesanGalat(e), 5000); } finally { sibuk = false; isi.style.opacity = ""; } };
+  el.addEventListener("click", async e => {
+    if (e.target.closest("[data-segar]")) { muat(true); return; }
+    if (!d) return;
+    const s = e.target.closest("[data-semua]");
+    if (s) { const k = s.dataset.semua, buka = s.dataset.arah === "buka";
+      if (await konfirmasi(`${buka ? "Buka" : "Tutup"} semua modul Kelas ${kelasLabel(k)}?`, buka ? "Seluruh modul, game, dan latihan modul akan terbuka bagi mahasiswa kelas ini." : "Mahasiswa kelas ini tidak dapat membuka modul sampai Anda membukanya kembali. Nilai yang sudah tersimpan tidak terhapus.", buka ? "Buka semua" : "Tutup semua"))
+        atur({ kelas: k, pertemuan: "semua", buka }, `Semua modul Kelas ${kelasLabel(k)} ${buka ? "dibuka" : "ditutup"}.`);
+      return; }
+    const c = e.target.closest(".selk[data-p]"); if (c) { const no = +c.dataset.p, k = c.dataset.k, buka = c.getAttribute("aria-pressed") !== "true"; atur({ kelas: k, pertemuan: no, buka }, `Modul ${no} Kelas ${kelasLabel(k)} ${buka ? "dibuka" : "ditutup"}.`); }
+  });
+  muat(); return el;
+}
+/* Rekap nilai per kelas: pre/post (nilai pertama) per modul + kuis kelompok 1–5. */
+function panelRekapDosen() {
+  const el = h(`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Rekap nilai per kelas</h2><span class="row" style="gap:6px"><button class="btn ghost sm" type="button" data-csv disabled>${ik("luar", "width:16px;height:16px")}Unduh CSV</button><button class="btn line sm" type="button" data-susun>Susun ulang di spreadsheet</button></span></div>
+    <p class="mute small">Dihitung otomatis dari pre-test dan post-test (nilai pertama tiap mahasiswa) serta kuis kelompok. Lembar "Kelas A" sampai "Kelas D" di spreadsheet nilai ikut diperbarui setiap ada nilai atau kuis yang masuk.</p>
+    <div class="chips" role="group" aria-label="Pilih kelas">${["A", "B", "C", "D"].map(k => `<button class="chip" type="button" data-rk="${k}" aria-pressed="${k === "A"}">Kelas ${kelasLabel(k)}</button>`).join("")}</div><div data-rekap><p class="mute small"><span class="memproses">Memuat rekap…</span></p></div></section>`);
+  const isi = $("[data-rekap]", el); let kelas = "A", d = null;
+  const sel = v => v === undefined || v === "" || v === null ? "–" : v;
+  const kolom = () => d ? [...d.pertemuan.flatMap(n => [`P${n} pre`, `P${n} post`]), ...d.kuis.map(n => `Kuis ${n}`)] : [];
+  const nilaiKolom = (b, c) => { const m = /^P(\d+) (pre|post)$/.exec(c); if (m) return b[m[2]][m[1]]; return b.kuis[c.split(" ")[1]]; };
+  const gambar = () => {
+    $("[data-csv]", el).disabled = !d || !d.baris.length;
+    if (!d.baris.length) { isi.innerHTML = `<p class="mute small">Belum ada mahasiswa terdaftar di Kelas ${esc(kelasLabel(kelas))}.</p>`; return; }
+    const kk = kolom();
+    isi.innerHTML = `<div class="tbwrap"><table class="tb rekap-tb"><thead><tr><th>Nama</th><th>NIM</th><th>Kel.</th><th>Rerata pre</th><th>Rerata post</th><th>Rerata kuis</th>${kk.map(c => `<th class="num">${esc(c)}</th>`).join("")}</tr></thead><tbody>${d.baris.map(b => `<tr><td><b>${esc(b.nama)}</b></td><td class="num">${esc(b.nim)}</td><td class="num">${sel(b.kelompok)}</td><td class="num"><b>${sel(b.rataPre)}</b></td><td class="num"><b>${sel(b.rataPost)}</b></td><td class="num"><b>${sel(b.rataKuis)}</b></td>${kk.map(c => `<td class="num">${sel(nilaiKolom(b, c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  };
+  const muat = () => { isi.innerHTML = `<p class="mute small"><span class="memproses">Memuat rekap Kelas ${esc(kelasLabel(kelas))}…</span></p>`; d = null; $("[data-csv]", el).disabled = true; const kini = kelas;
+    apiCepat("rekapNilai", { kelas }, x => { if (kini !== kelas) return; d = x; gambar(); }).catch(e => isi.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`); };
+  const csv = () => {
+    const kk = kolom(), q = v => { const t = String(v ?? ""); return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const rows = [["Nama", "NIM", "Kelompok", "Rerata pre", "Rerata post", "Rerata kuis", ...kk], ...d.baris.map(b => [b.nama, b.nim, b.kelompok ?? "", b.rataPre, b.rataPost, b.rataKuis, ...kk.map(c => nilaiKolom(b, c) ?? "")])];
+    const blob = new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Rekap nilai KEP 503 Kelas ${kelasLabel(kelas)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  el.addEventListener("click", async e => {
+    const k = e.target.closest("[data-rk]"); if (k) { kelas = k.dataset.rk; $$("[data-rk]", el).forEach(x => x.setAttribute("aria-pressed", x === k)); muat(); return; }
+    if (e.target.closest("[data-csv]") && d) csv();
+    const s = e.target.closest("[data-susun]"); if (s) { s.disabled = true; try { const r = await api("susunRekap"); toast(`Lembar rekap disusun ulang untuk ${r.mahasiswa} mahasiswa.`); } catch (er) { toast(pesanGalat(er), 5000); } finally { s.disabled = false; } }
+  });
+  muat(); return el;
+}
 function panelKuisDosen() {
   const el = h(`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Kuis kelompok</h2><button class="btn line sm" type="button" data-segar>${ik("ulang", "width:16px;height:16px")}Segarkan</button></div><p class="mute small">Semua kuis tertutup sampai dibuka di sini. Pilih sel kuis–kelas untuk membuka atau menutup, memilih paket, dan mengatur kelompok. Pembahasan bagi mahasiswa terbuka otomatis setelah kuis ditutup. Bank soal dapat diedit di lembar Bank_Kuis.</p><div data-kisi><p class="mute small"><span class="memproses">Memuat status kuis…</span></p></div></section>`);
   let d = null, sel = null, otomatis = null;
@@ -1264,8 +1341,9 @@ function vAtlas() {
 
 /* ===================== RUANG DOSEN ===================== */
 function vDosen() {
-  const el = h(`<section class="stack-l"><div class="judul-hal" style="margin-bottom:0"><div><h1>Ruang dosen</h1><p class="mute">Siapa yang belum menyelesaikan materi, soal mana yang paling banyak salah, serta pertanyaan anonim dan umpan balik per modul.</p></div><div class="row"><a class="btn ghost sm" href="#/kasus">Kunci pembahasan kasus</a><a class="btn ghost sm" href="#/bst">Rubrik bedside</a></div></div><div data-isi><p class="mute"><span class="memproses">Memuat data kelas…</span></p></div></section>`);
-  const pk = panelKuisDosen(); el.insertBefore(pk, $("[data-isi]", el)); bersihkan = () => pk._henti();
+  const el = h(`<section class="stack-l"><div class="judul-hal" style="margin-bottom:0"><div><h1>Ruang dosen</h1><p class="mute">Buka atau tutup modul per kelas, kelola kuis kelompok, lihat rekap nilai per kelas, serta pantau progres, soal tersulit, pertanyaan anonim, dan umpan balik.</p></div><div class="row"><a class="btn ghost sm" href="#/kasus">Kunci pembahasan kasus</a><a class="btn ghost sm" href="#/bst">Rubrik bedside</a></div></div><div data-isi><p class="mute"><span class="memproses">Memuat data kelas…</span></p></div></section>`);
+  const pa = panelAksesDosen(), pk = panelKuisDosen(), pr = panelRekapDosen();
+  el.insertBefore(pa, $("[data-isi]", el)); el.insertBefore(pk, $("[data-isi]", el)); el.insertBefore(pr, $("[data-isi]", el)); bersihkan = () => pk._henti();
   const soalTeks = (no, id) => { const s = bankSoal(no).find(x => x.id === id); return s ? s.tanya : id; };
   let f = "Semua";
   apiCepat("dasbor", {}, d => {
