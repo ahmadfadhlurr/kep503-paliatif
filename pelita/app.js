@@ -10,7 +10,7 @@ const CFG = {
   API: "https://script.google.com/macros/s/AKfycbyfOtkNgourHd17rtbTJ6slvY02_SqPxTLlhgLr-N0HXPbI1_jOMbxcOJFu_bbQejRVtg/exec",
   CLIENT_ID: "1041787466673-gj4f4i92v0keuenmo5a3fi2v04l9mb1a.apps.googleusercontent.com",
   ATLAS: "https://ahmadfadhlurr.github.io/atlas3d-paliatif/",
-  ATLAS_V: "6b95457",            // ganti dengan kode commit Atlas terbaru agar peramban selalu memuat versi terbaru
+  ATLAS_V: "3268277",            // ganti dengan kode commit Atlas terbaru agar peramban selalu memuat versi terbaru
   DUKUNGAN: "Dosen Pembimbing Akademik masing-masing (lihat SIAKAD)",
   AKAR_SLIDE: (document.querySelector('meta[name="akar-slide"]') || {}).content || "",
 };
@@ -149,6 +149,9 @@ async function segarkanAkses() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.profil && !isDosen()) segarkanAkses(); });
 setInterval(() => { if (!document.hidden && S.profil && !isDosen() && $("#utama [data-terkunci]")) segarkanAkses(); }, 45000);
 function keluar(pesan) {
+  // Akhiri sesi di server juga (tanpa menunggu jawaban), lalu hapus salinan lokal.
+  const sesiLama = ss.get("kep503:sesi");
+  if (sesiLama) fetch(CFG.API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "keluar", sesi: sesiLama }), keepalive: true }).catch(() => {});
   ss.del("kep503:sesi"); ss.del("kep503:email"); ss.del("kep503:profil"); ss.del("kep503:rapor"); try { Object.keys(sessionStorage).filter(k => k.startsWith("kep503:c:")).forEach(k => sessionStorage.removeItem(k)); } catch {}
   S.profil = null; S.perluDaftar = false; S.rapor = { progres: {}, nilai: [], terakhir: null };
   try { window.google && google.accounts.id.disableAutoSelect(); } catch {}
@@ -264,7 +267,7 @@ function pramuatLatar() {
 function pramuatAtlas(hash) {
   const go = () => {
     pramuat(`${CFG.ATLAS}?v=${CFG.ATLAS_V}&embed=1`);
-    ["https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js", "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js", "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"].forEach(pramuat);
+    ["three-0.147.0.min.js", "GLTFLoader-0.147.0.js", "OrbitControls-0.147.0.js", "RoomEnvironment-0.147.0.js"].forEach(f => pramuat(CFG.ATLAS + "vendor/" + f));
     (PD.ATLAS_BERKAS[hash] || []).forEach(f => pramuat(CFG.ATLAS + f));
   };
   ("requestIdleCallback" in window) ? requestIdleCallback(go, { timeout: 2500 }) : setTimeout(go, 800);
@@ -560,14 +563,14 @@ function blokNilai(no, soal, jenis, sesudah) {
     const s = nilaiP(no, jenis);
     if (s == null) return mulai();
     const benar = Math.round(s * soal.length / 100);
-    wrap.innerHTML = `<div class="note hijau row" style="justify-content:space-between"><span>Skor ${jenis === "pre" ? "pre-test" : "post-test"} Anda: <b class="num" style="font-size:22px">${s}</b> <span class="mute small">(${benar} dari ${soal.length} soal benar · nilai pertama yang tercatat)</span></span></div>`;
+    wrap.innerHTML = `<div class="note hijau row" style="justify-content:space-between"><span>Skor ${jenis === "pre" ? "pre-test" : "post-test"} Anda: <b class="num" style="font-size:22px">${s}</b> <span class="mute small">(${benar} dari ${soal.length} soal benar · formatif, tidak dinilai)</span></span></div>`;
     const b = h(`<button class="btn ghost sm" type="button">${ik("ulang", "width:16px;height:16px")}Kerjakan ulang (latihan)</button>`); b.onclick = mulai; $(".note", wrap).appendChild(b);
   };
   const mulai = () => {
     wrap.replaceChildren(kuis(jenis === "pre" ? "Pre-test" : "Post-test", soal, async (skor, detail) => {
       const pertama = nilaiP(no, jenis) == null;
       const benar = Math.round(skor * soal.length / 100);
-      wrap.innerHTML = `<div class="note hijau"><b>Skor ${jenis === "pre" ? "pre-test" : "post-test"} Anda: ${skor}</b> (${benar} dari ${soal.length} benar)${pertama ? " · tersimpan sebagai bukti keaktifan." : " · latihan ulang (nilai pertama tetap dipakai)."} <span class="memproses" data-simpan>Menyimpan…</span></div>`;
+      wrap.innerHTML = `<div class="note hijau"><b>Skor ${jenis === "pre" ? "pre-test" : "post-test"} Anda: ${skor}</b> (${benar} dari ${soal.length} benar)${pertama ? " · tersimpan sebagai catatan belajar (formatif, tidak dinilai)." : " · latihan ulang (catatan pertama tetap dipakai)."} <span class="memproses" data-simpan>Menyimpan…</span></div>`;
       if (pertama) S.rapor.nilai.push({ pertemuan: no, jenis, skor, maks: 100 });
       tandai(no, jenis);
       if (!isDosen()) { try { await api("nilai", { pertemuan: no, jenis, skor, maks: 100, detail }); } catch (e) { toast("Nilai belum terkirim: " + pesanGalat(e)); } }
@@ -771,11 +774,11 @@ function vBST() {
 }
 function formKelompok(sesudah) {
   const k = S.profil.kelas;
-  const f = h(`<form class="card stack" style="max-width:520px"><h2>Pilih kelompok Anda</h2><p class="mute small">Sesuai daftar kelompok Kelas ${esc(kelasLabel(k))} dari dosen. Anda hanya akan melihat kasus kelompok Anda sendiri.</p>
+  const f = h(`<form class="card stack" style="max-width:520px"><h2>Pilih kelompok Anda</h2><p class="mute small">Sesuai daftar kelompok Kelas ${esc(kelasLabel(k))} dari dosen. Anda hanya akan melihat kasus kelompok Anda sendiri. <b>Kelompok tidak dapat diubah sendiri setelah disimpan</b>; hubungi dosen bila keliru.</p>
     <div class="field"><label for="pilKel">Kelompok</label><select id="pilKel"><option value="0">Pilih…</option>${Array.from({ length: PD.KELOMPOK[k] }, (_, i) => `<option value="${i + 1}">Kelompok ${i + 1}</option>`).join("")}</select></div>
     <div class="row"><button class="btn" type="submit" disabled>Simpan</button><span class="small" aria-live="polite" data-st></span></div></form>`);
   const sel = $("select", f), b = $("button", f); sel.onchange = () => b.disabled = !Number(sel.value);
-  f.onsubmit = async e => { e.preventDefault(); b.disabled = true; $("[data-st]", f).innerHTML = '<span class="memproses">Menyimpan…</span>';
+  f.onsubmit = async e => { e.preventDefault(); if (!(await konfirmasi(`Simpan Kelompok ${Number(sel.value)}?`, "Pastikan nomor kelompok sesuai daftar dari dosen. Setelah disimpan, kelompok hanya dapat diubah oleh dosen.", "Simpan kelompok"))) return; b.disabled = true; $("[data-st]", f).innerHTML = '<span class="memproses">Menyimpan…</span>';
     try { S.profil = await api("kelompok", { kelompok: Number(sel.value) }); simpanProfil(); toast("Kelompok tersimpan."); sesudah && sesudah(); } catch (er) { $("[data-st]", f).textContent = pesanGalat(er); b.disabled = false; } };
   return f;
 }
@@ -1015,8 +1018,8 @@ function vKuisKelompok(no, q) {
   const daftarSoal = (soal, tandai) => `<ol class="kuis-list">${soal.map((s, i) => `<li class="card stack"><p><b>Soal ${i + 1}.</b> ${esc(s.tanya)}</p><div class="stack">${s.opsi.map((o, j) => `<div class="opt ${tandai(s, j)}"><b>${"ABCD"[j]}</b><span>${esc(o)}</span></div>`).join("")}</div>${s.rasional ? `<div class="umpan"><span>${ik("modul", "width:18px;height:18px")}</span><span>${esc(s.rasional)}${s.rujukan ? `<br><span class="mute small">Rujukan: ${esc(s.rujukan)}</span>` : ""}</span></div>` : ""}</li>`).join("")}</ol>`;
 
   if (isDosen()) {
-    const paket = (q.get("paket") || "A").toUpperCase();
-    isi.innerHTML = `<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Pratinjau dosen · berisi kunci</span><h1>${esc(judul)}</h1><div class="chips" style="margin-top:10px">${["A", "B", "C"].map(p => `<a class="chip" href="#/kuis/${no}?paket=${p}" aria-pressed="${p === paket}">Paket ${p}</a>`).join("")}</div></div></div><div data-soal><p class="mute"><span class="memproses">Memuat soal paket ${paket}…</span></p></div>`;
+    const pk = String(q.get("paket") || "A").toUpperCase(), paket = ["A", "B", "C"].includes(pk) ? pk : "A";
+    isi.innerHTML = `<div class="judul-hal" style="margin-bottom:0"><div><span class="tag hijau">Pratinjau dosen · berisi kunci</span><h1>${esc(judul)}</h1><div class="chips" style="margin-top:10px">${["A", "B", "C"].map(p => `<a class="chip" href="#/kuis/${no}?paket=${p}" aria-pressed="${p === paket}">Paket ${p}</a>`).join("")}</div></div></div><div data-soal><p class="mute"><span class="memproses">Memuat soal paket ${esc(paket)}…</span></p></div>`;
     apiCepat("pratinjauKuis", { no, paket }, r => {
       $("[data-soal]", isi).innerHTML = r.soal.length ? `<p class="mute small">${r.soal.length} soal aktif di lembar Bank_Kuis. Ubah teks atau kunci langsung di Google Sheets; perubahan berlaku untuk percobaan berikutnya.</p>` + daftarSoal(r.soal.map(s => ({ ...s, rujukan: s.rujukan })), (s, j) => j === s.kunci ? "ok" : "") : '<div class="note">Paket ini belum memiliki soal aktif.</div>';
     }).catch(e => $("[data-soal]", isi).innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`);
@@ -1233,7 +1236,7 @@ function panelAksesDosen() {
 /* Rekap nilai per kelas: pre/post (nilai pertama) per modul + kuis kelompok 1–5. */
 function panelRekapDosen() {
   const el = h(`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Rekap nilai per kelas</h2><span class="row" style="gap:6px"><button class="btn ghost sm" type="button" data-csv disabled>${ik("luar", "width:16px;height:16px")}Unduh CSV</button><button class="btn line sm" type="button" data-susun>Susun ulang di spreadsheet</button></span></div>
-    <p class="mute small">Dihitung otomatis dari pre-test dan post-test (nilai pertama tiap mahasiswa) serta kuis kelompok. Lembar "Kelas A" sampai "Kelas D" di spreadsheet nilai ikut diperbarui setiap ada nilai atau kuis yang masuk.</p>
+    <p class="mute small">Dihitung otomatis dari pre-test dan post-test (nilai pertama tiap mahasiswa; bersifat formatif, tidak untuk penilaian) serta kuis kelompok (hanya kiriman tepat waktu). Lembar "Kelas A" sampai "Kelas D" di spreadsheet nilai ikut diperbarui setiap ada nilai atau kuis yang masuk.</p>
     <div class="chips" role="group" aria-label="Pilih kelas">${["A", "B", "C", "D"].map(k => `<button class="chip" type="button" data-rk="${k}" aria-pressed="${k === "A"}">Kelas ${kelasLabel(k)}</button>`).join("")}</div><div data-rekap><p class="mute small"><span class="memproses">Memuat rekap…</span></p></div></section>`);
   const isi = $("[data-rekap]", el); let kelas = "A", d = null;
   const sel = v => v === undefined || v === "" || v === null ? "–" : v;
@@ -1248,7 +1251,7 @@ function panelRekapDosen() {
   const muat = () => { isi.innerHTML = `<p class="mute small"><span class="memproses">Memuat rekap Kelas ${esc(kelasLabel(kelas))}…</span></p>`; d = null; $("[data-csv]", el).disabled = true; const kini = kelas;
     apiCepat("rekapNilai", { kelas }, x => { if (kini !== kelas) return; d = x; gambar(); }).catch(e => isi.innerHTML = `<div class="note">${esc(pesanGalat(e))}</div>`); };
   const csv = () => {
-    const kk = kolom(), q = v => { const t = String(v ?? ""); return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const kk = kolom(), q = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r\uFF1D\uFF0B\uFF0D\uFF20]/.test(t)) t = "'" + t; return /[",\n;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const rows = [["Nama", "NIM", "Kelompok", "Rerata pre", "Rerata post", "Rerata kuis", ...kk], ...d.baris.map(b => [b.nama, b.nim, b.kelompok ?? "", b.rataPre, b.rataPost, b.rataKuis, ...kk.map(c => nilaiKolom(b, c) ?? "")])];
     const blob = new Blob(["\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `Rekap nilai KEP 503 Kelas ${kelasLabel(kelas)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -1370,7 +1373,7 @@ function vPrivasi() {
     <div class="card stack"><h2>Yang disimpan</h2><ul><li>Email akun Google (untuk masuk), nama, NIM, kelas, dan kelompok.</li><li>Nilai pre-test, post-test, kasus, dan progres belajar.</li><li>Refleksi, jejak pilihan kasus, dan checklist observer.</li><li>Pertanyaan anonim dan umpan balik disimpan <b>tanpa</b> identitas.</li></ul>
     <h2>Siapa yang bisa melihat</h2><p>Anda sendiri dan dosen pengampu. Data tersimpan di Google Sheets milik koordinator mata kuliah, tidak dibagikan ke pihak lain, dan dicadangkan berkala.</p>
     <h2>Yang tidak boleh ditulis</h2><p>Nama, nomor rekam medis, atau identitas pasien nyata. Isi kasus kelompok adalah adaptasi kasus klinik yang dianonimkan; jangan disalin atau dibagikan di luar kelas.</p></div>
-    ${S.profil ? "" : `<a class="btn" href="#/masuk" style="width:max-content" onclick="location.reload()">Kembali ke halaman masuk</a>`}</section>`);
+    ${S.profil ? "" : `<a class="btn" href="./" style="width:max-content">Kembali ke halaman masuk</a>`}</section>`);
 }
 function vKredit() {
   return h(`<section class="stack-l" style="max-width:820px"><div class="judul-hal"><div><h1>Kredit aset dan rujukan</h1><p class="mute">Aset memakai lisensi terbuka dengan atribusi.</p></div></div>
