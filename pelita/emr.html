@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com https://accounts.google.com; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/ data: blob:; frame-src 'self' https://accounts.google.com/gsi/; worker-src 'self' blob:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMR Simulasi · Pelita</title>
+<link rel="icon" href="img/logo-pelita.webp" type="image/webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Mengikuti sistem desain Pelita: Soft UI Evolution, Plus Jakarta Sans, palet Senja hangat */
+:root{color-scheme:light;--r:18px;--r-s:12px;--sh:0 1px 2px rgba(20,20,40,.05),0 8px 24px rgba(20,20,40,.06);--sh-h:0 2px 4px rgba(20,20,40,.06),0 14px 32px rgba(20,20,40,.10);
+--bg:#F7F1E8;--card:#FFFFFF;--ink:#2A2620;--mute:#6B6258;--line:#EADFD0;--line2:#F1E9DD;--pri:#3F7A4C;--pri-ink:#2F6A3D;--on-pri:#fff;--soft:#E2EDDC;--acc:#D9824B;--acc-ink:#8A3F14;--acc-soft:#FBE5D4;--ok:#2F7D4F;--no:#B4462F;--no-soft:#FBE7E1;--blue:#2F628F;--blue-soft:#E3ECF5;--warn:#8A5A00;--warn-soft:#FFF1CC}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(22px,2.4vw,30px);line-height:1.15;font-weight:800}h2{font-size:17px;line-height:1.3;font-weight:700}h3{font-size:15px;font-weight:700}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}a{color:var(--pri-ink)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.mute{color:var(--mute)}.small{font-size:13px}.num{font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.stack{display:grid;gap:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;border:0;background:var(--pri);color:var(--on-pri);font-weight:700;transition:transform .18s,box-shadow .18s;text-decoration:none}
+.btn:hover{transform:translateY(-1px);box-shadow:var(--sh-h)}.btn.ghost{background:var(--soft);color:var(--pri-ink)}.btn.acc{background:var(--acc);color:#fff}.btn.sm{min-height:38px;padding:0 14px;font-size:14px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--acc-soft);color:var(--acc-ink);max-width:100%}
+.tag.hijau{background:var(--soft);color:var(--pri-ink)}.tag.biru{background:var(--blue-soft);color:var(--blue)}.tag.merah{background:var(--no-soft);color:var(--no)}.tag.kuning{background:var(--warn-soft);color:var(--warn)}.tag.abu{background:#EFEAE2;color:#5E564C}
+/* KERANGKA (sama dengan Pelita) */
+.shell{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100svh}
+.side{position:sticky;top:0;height:100svh;overflow-y:auto;display:flex;flex-direction:column;gap:4px;padding:22px 16px;background:var(--card);border-right:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;color:var(--ink);text-decoration:none;padding:4px 10px 10px}.logo img{width:40px;height:40px}.logo small{display:block;font-size:11px;font-weight:600;color:var(--mute)}
+.inst-row{display:flex;align-items:center;gap:10px;margin:0 10px 10px;padding:8px 10px;border-radius:12px;background:var(--bg);font-size:12px;font-weight:600;line-height:1.3;color:var(--mute)}.inst-row img{width:30px;height:auto;flex:none}
+.menu{display:grid;gap:2px}
+.menu .g{margin:12px 12px 2px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.menu button{display:flex;align-items:center;gap:10px;min-height:42px;padding:6px 12px;border-radius:14px;border:0;background:none;color:var(--ink);font-weight:600;font-size:14px;text-align:left;transition:background .2s,color .2s}
+.menu button:hover{background:var(--soft)}.menu button[aria-selected=true]{background:var(--pri);color:var(--on-pri);box-shadow:0 6px 16px color-mix(in srgb,var(--pri) 30%,transparent)}
+.menu .ct{margin-left:auto;font-size:11px;font-weight:700;background:var(--bg);color:var(--mute);border-radius:999px;padding:1px 8px;white-space:nowrap}.menu .ct.ok{background:var(--soft);color:var(--pri-ink)}
+.menu button[aria-selected=true] .ct{background:rgba(255,255,255,.22);color:#fff}
+.top{display:flex;align-items:center;gap:12px;padding:14px clamp(16px,3vw,32px);position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(8px);flex-wrap:wrap}
+.cobrand{display:flex;align-items:center;gap:12px}.cobrand img{height:44px;width:auto}.cobrand .sep{width:1px;height:34px;background:rgba(43,31,20,.22)}.cobrand b{font-size:19px;font-weight:800;line-height:1.1}.cobrand b small{display:block;font-size:11px;font-weight:600;color:var(--mute)}
+.top .sp{flex:1}
+.jamchip{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:999px;box-shadow:var(--sh);padding:6px 16px 6px 8px;font-size:12px;color:var(--mute);line-height:1.15}.jamchip i{width:32px;height:32px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-style:normal}.jamchip b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+.me{display:flex;align-items:center;gap:10px;font-weight:600;font-size:13px;line-height:1.25}.me .ava2{width:40px;height:40px;border-radius:50%;background:var(--acc-soft);display:grid;place-items:center;font-weight:800;color:var(--acc-ink);flex:none}
+.isi{padding:0 clamp(16px,3vw,32px) 48px;display:grid;gap:16px;align-content:start}
+.sim{border-radius:999px;background:repeating-linear-gradient(135deg,#8A3F14 0 14px,#9a4a1c 14px 28px);color:#fff;font-weight:700;font-size:12px;text-align:center;padding:5px 14px;letter-spacing:.03em}
+/* banner pasien */
+.banner{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.bn-top{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;padding:18px 20px}
+.ava{width:60px;height:60px;border-radius:18px;background:var(--soft);display:grid;place-items:center;font-weight:800;color:var(--pri-ink);font-size:21px}
+.bn-nama{font-size:24px;font-weight:800}.bn-grid{display:grid;grid-template-columns:repeat(4,minmax(0,auto));gap:3px 24px;font-size:13px;margin-top:4px}.bn-grid span{color:var(--mute)}
+.alerts{display:flex;flex-wrap:wrap;gap:6px;padding:10px 20px;background:#FFFCF7;border-top:1px solid var(--line)}
+main{display:grid;gap:16px;align-content:start}
+.crumb{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:4px}.crumb .bc{font-size:13px;color:var(--mute);font-weight:600}
+.mnav{display:none}
+/* kartu & panel */
+.pn{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.pn-h{padding:16px 20px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line2)}
+.pn-b{padding:16px 20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+table.tb{width:100%;border-collapse:collapse;font-size:14px}.tb th{background:var(--soft);text-align:left;padding:10px 12px;font-weight:700;color:var(--pri-ink);white-space:nowrap}.tb td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}
+.tbw{overflow-x:auto}.pn-b.tbw>table.tb{border-radius:12px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+.H{color:var(--no);font-weight:700}.L{color:var(--blue);font-weight:700}
+.vgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.vital{background:var(--bg);border-radius:14px;padding:12px 14px}.vital .v{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25}.vital .u{font-size:12px;color:var(--mute)}
+.vital.warn{background:var(--no-soft)}.vital.warn .v{color:var(--no)}.vital.klik{cursor:pointer;transition:box-shadow .2s,transform .2s}.vital.klik:hover{box-shadow:var(--sh-h);transform:translateY(-1px)}
+/* formulir */
+.fr{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;padding:12px 20px;border-bottom:1px solid var(--line2)}.fr:last-child{border-bottom:0}
+.fl{font-weight:600;font-size:14px;padding-top:6px}.fl small{display:block;font-weight:500;color:var(--mute);font-size:12.5px;margin-top:2px}
+.fv{display:grid;gap:8px;align-content:center}
+.fh{padding:14px 20px 6px;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc-ink)}
+.rm{margin:12px 20px 4px;background:var(--blue-soft);color:#24496B;padding:12px 14px;font-size:14px;border-radius:14px}.rm b{color:#1B3A57}
+.fv input[type=text],.fv input[type=number],.fv select,.fv textarea,.f input,.f select,.f textarea{width:100%;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);padding:8px 14px;font-size:15px}
+.fv textarea,.f textarea{min-height:72px;resize:vertical;line-height:1.5}
+.fv input:focus,.fv select:focus,.fv textarea:focus,.f input:focus,.f select:focus,.f textarea:focus{border-color:var(--pri);outline:none;box-shadow:0 0 0 4px var(--soft)}
+.u{font-size:13px;color:var(--mute)}.inl{display:flex;gap:8px;align-items:center}.inl input{max-width:160px}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opt{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);font-weight:600;font-size:13.5px;color:var(--ink);transition:background .2s,color .2s,border-color .2s,box-shadow .2s}
+.opt:hover{border-color:var(--pri)}.opt.cb::before{content:"";width:14px;height:14px;border:1.5px solid #B5A894;border-radius:4px;flex:none}
+.opt[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:var(--on-pri);box-shadow:0 0 0 4px var(--soft)}.opt.cb[aria-pressed=true]::before{content:"✓";border-color:#fff;color:#fff;font-size:11px;line-height:11px;text-align:center;font-weight:800}
+.nrs{display:flex;align-items:center;gap:12px}.nrs input{flex:1;accent-color:var(--pri)}.nrs output{min-width:40px;height:40px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:800;font-size:16px;color:var(--pri-ink)}
+.calc{background:var(--acc-soft);border-radius:14px;padding:10px 14px;font-size:14px;color:#4a2a14}.calc b{font-size:17px}
+.inst{box-shadow:inset 0 0 0 1px var(--line);border-radius:12px;overflow:hidden}.inst td{border-top:1px solid var(--line)}.inst tr:first-child td{border-top:0}.inst td.o{padding:8px}.inst .opt{min-height:34px;font-size:12.5px;padding:0 11px}
+.f{display:grid;gap:6px}.f label{font-weight:600;font-size:14px}
+.soap{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:start}
+.soap .L1{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:20px;color:#fff}
+.Ls{background:#3F7A4C}.Lo{background:#2F628F}.La{background:#D9824B}.Lp{background:#7A5BA8}
+details.lp{background:var(--bg);border-radius:12px;padding:10px 14px}details.lp summary{cursor:pointer;font-weight:700;font-size:13px}details.lp .tb{margin-top:8px;background:#fff}
+.esas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 18px;margin-top:6px}.esas label{font-size:13px;font-weight:600;display:flex;justify-content:space-between}.esas input[type=range]{width:100%;accent-color:var(--pri)}
+.ent{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.ent-h{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:#FFFCF7;padding:10px 16px;font-size:13px;border-bottom:1px solid var(--line2)}
+.ent-b{display:grid;gap:8px;padding:12px 16px}.ent-b .s{display:grid;grid-template-columns:22px 1fr;gap:8px;font-size:14px}.ent-b .s>span{font-weight:800}
+.cS{color:#3F7A4C}.cO{color:#2F628F}.cA{color:#D9824B}.cP{color:#7A5BA8}
+.toast{position:fixed;right:16px;bottom:16px;max-width:380px;background:var(--card);border-left:5px solid var(--no);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.18);padding:14px 16px;z-index:50;animation:in .35s ease}
+@keyframes in{from{transform:translateY(20px);opacity:0}}
+.notif{border-left:4px solid var(--no);background:var(--no-soft);border-radius:14px;padding:12px 16px;font-size:14px}
+.note{border-left:4px solid var(--pri);background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:14px 16px;font-size:14px}
+.chart{width:100%;height:auto;display:block}
+.mar td.slot{text-align:center}.mar button.dose{min-width:60px;min-height:34px;border-radius:10px;border:1.5px dashed var(--line);background:#fff;font-size:12px;font-weight:700}
+.mar button.dose.ok{background:var(--soft);border:1.5px solid var(--pri);color:var(--pri-ink)}.mar button.dose.no{background:var(--no-soft);border:1.5px solid var(--no);color:var(--no)}
+.bar{height:10px;border-radius:99px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;border-radius:inherit;background:var(--pri)}
+.c1{background:var(--ok-soft,#E3F3E7)}.c2{background:var(--warn-soft)}.c3{background:var(--no-soft);color:var(--no);font-weight:700}
+.q li{margin-bottom:6px}
+@media (max-width:980px){.shell{grid-template-columns:1fr}.side{display:none}.mnav{display:block}.mnav select{width:100%;min-height:48px;border-radius:999px;border:0;box-shadow:var(--sh);padding:0 18px;font-weight:700;background:var(--card)}
+.bn-top{grid-template-columns:auto 1fr}.bn-top>.row{grid-column:1/-1}.bn-grid{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}.vgrid{grid-template-columns:repeat(3,1fr)}.esas{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr 1fr}
+.fr{grid-template-columns:1fr;gap:6px;padding:12px 16px}.fl{padding-top:0}.me>span:first-child{display:none}}
+.crumbtop{display:flex;gap:8px;align-items:center}@media (max-width:1440px){.crumbtop .small{display:none}}
+@media (max-width:980px){.crumbtop{display:none}.top{gap:8px}.top .cobrand.m{flex:1 0 100%}.jamchip{padding:4px 12px 4px 6px}.jamchip i{width:26px;height:26px}.jamchip b{font-size:15px}.top .btn.acc{flex:1}.bn-grid{grid-template-columns:1fr}}
+@media print{.sim{-webkit-print-color-adjust:exact;print-color-adjust:exact}.side,.mnav,.noprint,.toast,.top{display:none!important}.shell{grid-template-columns:1fr}body{background:#fff}.pn,.ent,.banner{box-shadow:none;border:1px solid #ddd}}
+.savechip{font-size:12px;font-weight:600;color:var(--ink-3,#6b6b6b);white-space:nowrap}.savechip.ok{color:var(--ok,#3F7A4C)}.savechip.no{color:var(--no,#B5462F)}
+.konflik{border-left:4px solid var(--no);background:var(--no-soft);border-radius:14px;padding:12px 16px;font-size:14px;margin-bottom:14px}
+.kembali-side{display:block;margin:14px 10px 0;font-size:13px;font-weight:600;color:inherit;opacity:.8;text-decoration:none}
+.memuat::after{content:"";display:inline-block;width:14px;height:14px;margin-left:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:putar .8s linear infinite}@keyframes putar{to{transform:rotate(360deg)}}
+.pmc-list{display:grid;gap:8px;margin-top:8px}.pmc-list button{text-align:left}
+@media(max-width:760px){.savechip{display:none}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" aria-label="Menu EMR">
+    <span class="logo"><img src="img/logo-pelita.webp" alt="" width="40" height="40"><span>Pelita<small>belajar mendampingi hingga akhir</small></span></span>
+    <div class="inst-row"><img src="img/logo-stikes.webp" alt="Logo STIKes RS Husada" width="30" height="29"><span>STIKes RS Husada<br>S1 Keperawatan</span></div>
+    <nav class="menu" id="menu" role="tablist" aria-label="Menu EMR"></nav>
+    <a class="kembali-side noprint" href="../#/bst">← Pelita · Panggung bedside</a>
+  </aside>
+  <div>
+    <header class="top">
+      <div class="cobrand m"><img src="img/logo-stikes.webp" alt="Logo STIKes RS Husada" width="46" height="44"><span class="sep" aria-hidden="true"></span><img src="img/logo-pelita.webp" alt="" width="40" height="40" style="height:40px"><b>Pelita<small>STIKes RS Husada · EMR simulasi</small></b></div>
+      <div class="crumbtop noprint"><span class="tag hijau">EMR simulasi</span><span class="small mute" id="crumbKel">Panggung bedside</span></div>
+      <span class="sp"></span>
+      <span class="savechip noprint" id="simpanStatus" role="status" aria-live="polite"></span><div class="jamchip"><i>🕑</i><span>Jam simulasi<b id="jam">–</b></span></div>
+      <button class="btn acc sm noprint" id="btnPemicu" type="button" hidden>⚡ Pemicu</button>
+      <div class="me"><span id="meNama">Perawat (peran)<br><small class="mute">–</small></span><span class="ava2" id="meAva">–</span></div>
+    </header>
+    <div class="isi">
+      <div class="sim">SIMULASI PEMBELAJARAN · DATA PASIEN FIKTIF · BUKAN REKAM MEDIS RESMI · DIBUKA HANYA UNTUK KELOMPOK INI</div>
+      <div class="konflik noprint" id="konflik" hidden></div>
+      <section class="banner" id="banner" hidden>
+        <div class="bn-top">
+          <div class="ava" id="bnAva"></div>
+          <div>
+            <div class="row" style="gap:8px" id="bnJudul"></div>
+            <div class="bn-grid" id="bnGrid"></div>
+          </div>
+          <div class="row noprint"><a class="btn ghost sm" id="btnKembali" href="../#/bst">← Kembali ke Pelita</a></div>
+        </div>
+        <div class="alerts" id="alerts"></div>
+      </section>
+      <div class="mnav noprint"><label class="small mute" for="mnav" style="display:block;margin:0 0 6px 8px;font-weight:600">Menu EMR</label><select id="mnav"></select></div>
+      <main id="main" aria-live="polite"><p class="mute" style="padding:24px"><span class="memuat">Memuat EMR kelompok…</span></p></main>
+    </div>
+  </div>
+</div>
+
+<script src="emr.js?v=1"></script>
+</body>
+</html>

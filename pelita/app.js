@@ -783,6 +783,11 @@ function formKelompok(sesudah) {
   return f;
 }
 /* Kit BST: kartu kasus, peran, pemicu (dosen), observer & debriefing, rubrik (dosen) */
+/* EMR simulasi: halaman terpisah (emr.html); data kasus terenkripsi, kunci dari server hanya untuk kelompok sendiri. */
+function kartuEmr(k) {
+  const url = `${A}emr.html${isDosen() ? `?k=${encodeURIComponent(k.kelas)}&n=${encodeURIComponent(k.kelompok)}` : ""}`;
+  return h(`<section class="card stack"><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><div class="stack" style="gap:4px"><h2>EMR simulasi kelompok</h2><p class="small mute" style="margin:0">${isDosen() ? "Pratinjau EMR kelompok ini dan kirim kartu pemicu saat simulasi berlangsung." : "Rekam medis elektronik pasien kasus kelompok: pengkajian askep paliatif, instrumen, diagnosis, CPPT SOAP. Sudah terisi data simulasi dan bisa diedit; tersimpan otomatis untuk seluruh anggota kelompok. Dipakai sebagai bahan debriefing, tidak dinilai."}</p></div><a class="btn" href="${esc(url)}">Buka EMR ${esc(k.kode || "")}</a></div></section>`);
+}
 function vKit(kelas, kelompok) {
   const el = h(`<section class="stack-l"><nav class="navp"><a href="#/bst">${ik("kiri", "width:16px;height:16px;vertical-align:-3px")} Panggung bedside</a><span></span></nav><div data-isi></div></section>`);
   const isi = $("[data-isi]", el);
@@ -796,6 +801,7 @@ function vKit(kelas, kelompok) {
   isi.innerHTML = `<p class="mute"><span class="memproses">Memuat kasus kelompok…</span></p>`;
   apiCepat("kasusBst", isDosen() ? { kelas, kelompok } : {}, k => {
     isi.replaceChildren(kitKasus(k));
+    try { isi.appendChild(kartuEmr(k)); } catch (e) { console.error(e); }
     if (!isDosen()) isi.appendChild(formObserver(S.profil.kelas, S.profil.kelompok));
     isi.appendChild(h(`<section class="card stack small"><h2>Rujukan</h2><ul class="stack" style="gap:6px">${PD.RUJUKAN_BST.map(r => `<li>${esc(r.teks)} <a href="${esc(r.url)}" target="_blank" rel="noopener">DOI</a> · <a href="${esc(r.pdf)}" target="_blank" rel="noopener">teks lengkap</a></li>`).join("")}</ul></section>`));
   }).catch(e => { isi.innerHTML = `<div class="note"><b>Kasus belum bisa dimuat.</b> ${esc(pesanGalat(e))}</div>`; });
